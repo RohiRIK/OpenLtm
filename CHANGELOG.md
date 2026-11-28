@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.24.1] — 2026-11-28
+
+### Fixed
+- **The Claude Code plugin's first start died with `Cannot find module '@rohirik/openltm-core/mcp'`.** The plugin ships without `node_modules`; `src/mcp-server.ts` installed the packages on first start, but the same Bun process kept resolving against the tree it saw at start and could not import the package it had just installed, so the memory tools only appeared from the second session (or after a manual `bun install`). After an install it now re-executes itself in a fresh process, same stdio, and serves in the same start. A regression test installs real (file:) packages into a fresh plugin directory and asserts one start is enough.
+- **Plugin versions could drift unnoticed.** `verify-version` (which already covers `.claude-plugin/plugin.json`, both versions in `.claude-plugin/marketplace.json`, every package and the Hermes manifest) ran only at release time. It now runs on every pull request in CI, and a unit test pins the plugin manifest versions to `package.json`.
+
+> An install that still reports 2.11.0 is pinned to a commit by the host (for example the commit of tag `v2.11.0` in a plugin registry entry), not by this repository: `.claude-plugin/marketplace.json` uses `"source": "./"` with no ref. Re-add or update the plugin in the host to move it to a current release.
+
 ## [2.24.0] — 2026-11-26
 
 ### Added
