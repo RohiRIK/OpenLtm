@@ -36,7 +36,7 @@ if (installNeeded && !process.env["LTM_MCP_REEXEC"]) {
   // with "Cannot find module" although the install is done. Hand over to a
   // fresh process, with the same stdio, so the first start answers the
   // handshake instead of dying until the next session.
-  const child = Bun.spawn([process.execPath, ...process.argv.slice(1)], {
+  const child = Bun.spawn([process.execPath, ...process.execArgv, ...process.argv.slice(1)], {
     stdio: ["inherit", "inherit", "inherit"],
     env: { ...process.env, LTM_MCP_REEXEC: "1" },
   });
