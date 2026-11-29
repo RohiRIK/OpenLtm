@@ -10,7 +10,7 @@ import { readdirSync, existsSync, statSync, lstatSync, unlinkSync, chmodSync } f
 import { join, dirname, basename } from "path";
 import { createHash } from "crypto";
 import { getDbPath, getMigrationsDir } from "./paths.js";
-import { applyConnectionPragmas } from "./sql.js";
+import { applyConnectionPragmas, isSqliteBusy } from "./sql.js";
 
 const DB_PATH = getDbPath();
 
@@ -771,6 +771,25 @@ export interface MigrationResult {
   action: "applied" | "skipped" | "rolled_back";
 }
 
+function retryOnBusy(fn: () => void, maxRetries = 8): void {
+  let last: unknown;
+  for (let i = 0; i < maxRetries; i++) {
+    try {
+      fn();
+      return;
+    } catch (err) {
+      if (!isSqliteBusy(err)) throw err;
+      last = err;
+      if (i < maxRetries - 1) {
+        const delay = Math.min(50 * 2 ** i, 200);
+        const start = Date.now();
+        while (Date.now() - start < delay) { /* spin-wait */ }
+      }
+    }
+  }
+  throw last;
+}
+
 export async function runPendingMigrations(db?: Database): Promise<MigrationResult[]> {
   const _db = db ?? openDb();
   ensureMigrationsTable(_db);
@@ -796,18 +815,20 @@ export async function runPendingMigrations(db?: Database): Promise<MigrationResu
     const checksum = computeChecksum(file.content);
 
     try {
-      _db.transaction(() => {
-        // Run statement by statement: bun:sqlite's multi-statement exec()
-        // silently skips errors after the first statement, which could let a
-        // failed INSERT...SELECT be followed by DROP + RENAME and still record
-        // the version. Each run() throws on error and rolls the whole
-        // migration back. Marker migrations with no DDL yield no statements.
-        if (up) for (const statement of splitSqlStatements(up)) _db.run(statement);
-        _db.run(
-          `INSERT INTO _schema_version (version, name, checksum) VALUES (?, ?, ?)`,
-          [file.version, file.name, checksum],
-        );
-      })();
+      retryOnBusy(() => {
+        _db.transaction(() => {
+          // Run statement by statement: bun:sqlite's multi-statement exec()
+          // silently skips errors after the first statement, which could let a
+          // failed INSERT...SELECT be followed by DROP + RENAME and still record
+          // the version. Each run() throws on error and rolls the whole
+          // migration back. Marker migrations with no DDL yield no statements.
+          if (up) for (const statement of splitSqlStatements(up)) _db.run(statement);
+          _db.run(
+            `INSERT INTO _schema_version (version, name, checksum) VALUES (?, ?, ?)`,
+            [file.version, file.name, checksum],
+          );
+        })();
+      });
     } catch (err: unknown) {
       // R-2: a duplicate-column / already-exists error only proves the FIRST
       // colliding statement failed — db.exec(up) aborts there, so later
@@ -815,15 +836,19 @@ export async function runPendingMigrations(db?: Database): Promise<MigrationResu
       // trust the error string: replay the migration statement by statement,
       // skipping only DDL whose object is verifiably present and running the
       // rest, all in one transaction. Any refusal or error rolls it back and
-      // fails closed.
+      // fails closed. SQLITE_BUSY is retried: schema.sql already includes
+      // later-migration columns, so first-open always reconciles, and another
+      // connection can hold a lock for a few milliseconds.
       try {
-        _db.transaction(() => {
-          reconcileMigration(_db, up);
-          _db.run(
-            `INSERT INTO _schema_version (version, name, checksum) VALUES (?, ?, ?)`,
-            [file.version, file.name, checksum],
-          );
-        })();
+        retryOnBusy(() => {
+          _db.transaction(() => {
+            reconcileMigration(_db, up);
+            _db.run(
+              `INSERT INTO _schema_version (version, name, checksum) VALUES (?, ?, ?)`,
+              [file.version, file.name, checksum],
+            );
+          })();
+        });
       } catch (reconcileErr: unknown) {
         throw new Error(
           `Migration ${file.version} (${file.name}) failed and could not be reconciled; ` +

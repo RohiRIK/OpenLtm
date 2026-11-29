@@ -4,6 +4,7 @@
 
 ### Fixed
 - **Concurrent first-open of a brand-new database could crash with `SQLITE_BUSY`.** `PRAGMA journal_mode=WAL` on a new file can return `database is locked` in a few milliseconds and does not honor `busy_timeout`, so the migrate lock (taken afterwards) never got a chance to run. Hooks, the MCP server and the CLI can all hit this when they start together. Opening a connection now sets `busy_timeout` first and retries the WAL switch in userspace. The busy predicate matches bun:sqlite's real error shape (`code: "SQLITE_BUSY"`, `errno: 5`, `message: "database is locked"`). A regression test opens a fresh database with 3 processes, 8 times in one case.
+- **A loser of that first-open race could still re-run migrations.** `migrateDb` read `hasMemories` before taking `<db>.migrate.lock` and then branched on the stale flag after waiting, so the second process re-applied first-open `ALTER TABLE`s (`duplicate column name: status` / `first_recalled_at`) and crashed in reconcile with `database is locked`. The pre-lock read is now only a fast path when the DB is already current; under the lock the memories table and `_schema_version` are re-read and a loser that finds migrations applied does nothing. `schema.sql` itself is `CREATE IF NOT EXISTS` and is applied only under the lock (`getDb()` no longer execs it on a second unlocked connection). First-open still reconciles early migrations whose columns `schema.sql` already has; that reconcile now retries `SQLITE_BUSY`.
 
 ## [2.24.1] — 2026-11-28
 

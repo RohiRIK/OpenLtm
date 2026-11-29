@@ -57,12 +57,16 @@ export async function initDb(opts?: { dbPath?: string; schemaPath?: string }): P
  * pending versioned migrations. A file database is migrated under a
  * cross-process lock (`<db>.migrate.lock`), so processes opening a brand-new
  * database at once do not both run the same migrations.
+ *
+ * The memories-table / `_schema_version` state is re-read inside the lock.
+ * An outside-lock read is only a fast path that skips the lock when the DB
+ * is already current. Using a stale `hasMemories === false` after waiting
+ * would re-run first-open ALTERs (`duplicate column name`) and crash.
  */
 export async function migrateDb(db: Database, schemaPath: string = SCHEMA_PATH): Promise<void> {
   const schema = readFileSync(schemaPath, "utf-8");
-  const hasMemories = tableExists(db, "memories");
   // Fast path: already current. schema.sql is CREATE IF NOT EXISTS, safe without the lock.
-  if (hasMemories && await migrationsCurrent(db)) {
+  if (tableExists(db, "memories") && await migrationsCurrent(db)) {
     db.exec(schema);
     return;
   }
@@ -78,8 +82,17 @@ export async function migrateDb(db: Database, schemaPath: string = SCHEMA_PATH):
     }
   }
   try {
+    // Re-read under the lock. The loser of a first-open race must see that
+    // the winner already applied every migration and must not run them again.
+    // Branch only on these fresh values (not the pre-lock snapshot).
+    const hasMemories = tableExists(db, "memories");
+    if (hasMemories && await migrationsCurrent(db)) {
+      db.exec(schema);
+      return;
+    }
     // An existing DB migrates first: schema.sql indexes columns that only a
-    // later migration adds (e.g. stale_flagged_at).
+    // later migration adds (e.g. stale_flagged_at). schema.sql is CREATE IF
+    // NOT EXISTS, so the exec itself is safe if the winner already applied it.
     if (hasMemories) await runPendingMigrations(db);
     db.exec(schema);
     if (!hasMemories) await runPendingMigrations(db);
@@ -139,9 +152,11 @@ export function getDb(): Database {
     _db = new Database(DB_PATH, { create: true });
     applyConnectionPragmas(_db);
     loadExtensions(_db);
-    // schema.sql indexes columns only later migrations add, so it throws on an
-    // unmigrated DB; initDb (above) migrates it and swaps _db.
-    try { _db.exec(readFileSync(SCHEMA_PATH, "utf-8")); } catch { /* unmigrated DB */ }
+    // Do not exec schema.sql here. initDb/migrateDb applies it under
+    // `<db>.migrate.lock`. An unlocked exec races first-open migrations:
+    // schema.sql already contains later-migration columns, so UP hits
+    // "duplicate column name" and reconcile then fails with SQLITE_BUSY.
+    // Sync callers that need a migrated schema must waitForInit().
   }
   return _db;
 }
