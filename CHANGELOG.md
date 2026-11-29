@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.24.2] — 2026-11-29
+
+### Fixed
+- **Concurrent first-open of a brand-new database could crash with `SQLITE_BUSY`.** `PRAGMA journal_mode=WAL` on a new file can return `database is locked` in a few milliseconds and does not honor `busy_timeout`, so the migrate lock (taken afterwards) never got a chance to run. Hooks, the MCP server and the CLI can all hit this when they start together. Opening a connection now sets `busy_timeout` first and retries the WAL switch in userspace. The busy predicate matches bun:sqlite's real error shape (`code: "SQLITE_BUSY"`, `errno: 5`, `message: "database is locked"`). A regression test opens a fresh database with 3 processes, 8 times in one case.
+
 ## [2.24.1] — 2026-11-28
 
 ### Fixed

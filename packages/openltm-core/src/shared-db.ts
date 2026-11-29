@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync } from "fs";
 import { dirname } from "path";
 import { getDbPath, getSchemaPath } from "./paths.js";
 import { getMigrationFiles, runPendingMigrations, verifyRecordedChecksums } from "./migrations.js";
-import { CONNECTION_PRAGMAS } from "./sql.js";
+import { applyConnectionPragmas, isSqliteBusy } from "./sql.js";
 import { writeQueue } from "./lib/writeQueue.js";
 import { ensureCustomSqlite, loadExtensions, getCapabilities } from "./extensions.js";
 import { syncVecIndex } from "./vec/index.js";
@@ -42,7 +42,7 @@ export async function initDb(opts?: { dbPath?: string; schemaPath?: string }): P
   // system SQLite. No-op (degrades to FTS-only) when none is available.
   ensureCustomSqlite();
   const db = new Database(DB_PATH, { create: true });
-  db.exec(CONNECTION_PRAGMAS);
+  applyConnectionPragmas(db);
   loadExtensions(db);
   await migrateDb(db);
   // Index embeddings the vec0 index is missing: a DB that predates vec wiring,
@@ -137,7 +137,7 @@ export function getDb(): Database {
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
     ensureCustomSqlite();
     _db = new Database(DB_PATH, { create: true });
-    _db.exec(CONNECTION_PRAGMAS);
+    applyConnectionPragmas(_db);
     loadExtensions(_db);
     // schema.sql indexes columns only later migrations add, so it throws on an
     // unmigrated DB; initDb (above) migrates it and swaps _db.
@@ -175,8 +175,7 @@ export function withRetry<T>(fn: () => T, maxRetries = 3): T {
     try {
       return fn();
     } catch (err: unknown) {
-      const e = err as { message?: string; code?: number };
-      if (e?.message?.includes("SQLITE_BUSY") || e?.code === 5) {
+      if (isSqliteBusy(err)) {
         lastError = err as Error;
         if (i < maxRetries - 1) {
           const delay = Math.pow(2, i) * 50;

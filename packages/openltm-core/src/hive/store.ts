@@ -17,6 +17,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync } from "fs";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { dirname, join } from "path";
 import { homedir } from "os";
+import { applyConnectionPragmas } from "../sql.js";
 import { MEMORY_ORIGINS, type MemoryOrigin } from "../origin.js";
 import { scrubOrRefuse, scrubForEgress, SCRUB_FAILED_PLACEHOLDER } from "../secretsScrubber.js";
 
@@ -93,7 +94,7 @@ export function hiveHostConfig(env: NodeJS.ProcessEnv = process.env, configJson:
 export function openHive(path: string): Database {
   if (!existsSync(path)) throw new HiveError("hive_missing", `No hive at ${path}. The owner creates one with 'ltm hive init'.`);
   const db = new Database(path, { readwrite: true, create: false });
-  db.exec("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;");
+  applyConnectionPragmas(db);
   const version = metaGet(db, "schema_version");
   if (version !== String(HIVE_SCHEMA_VERSION)) {
     db.close();
@@ -117,7 +118,7 @@ export function initHive(path: string): { ownerKey: string } {
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true, mode: 0o700 });
   const db = new Database(path, { create: true });
   try {
-    db.exec("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;");
+    applyConnectionPragmas(db);
     db.exec(readFileSync(getHiveSchemaPath(), "utf-8"));
     const ownerKey = newSecret("hiveowner");
     const put = db.prepare("INSERT INTO hive_meta(key, value) VALUES (?, ?)");

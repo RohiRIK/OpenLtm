@@ -16,8 +16,44 @@ export function openQueryOnly(path: string): Database {
 }
 
 // busy_timeout first: journal_mode=WAL needs a lock and would fail fast with
-// SQLITE_BUSY while another process is writing.
+// SQLITE_BUSY while another process is writing. Keep the combined string for
+// callers; prefer applyConnectionPragmas() — journal_mode=WAL on a brand-new
+// file can return SQLITE_BUSY in a few milliseconds and does not honor
+// busy_timeout (even when it is set in a prior exec).
 export const CONNECTION_PRAGMAS = "PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;";
+
+/** True for bun:sqlite SQLITE_BUSY (code string, errno 5, "database is locked"). */
+export function isSqliteBusy(err: unknown): boolean {
+  const e = err as { message?: string; code?: string | number; errno?: number };
+  return e?.code === "SQLITE_BUSY" || e?.code === 5 || e?.errno === 5
+    || (typeof e?.message === "string"
+      && (e.message.includes("SQLITE_BUSY") || e.message.includes("database is locked")));
+}
+
+/**
+ * Apply WAL connection pragmas. Sets busy_timeout first, then retries
+ * journal_mode=WAL in userspace because SQLite does not wait out the timeout
+ * when several processes convert a brand-new file to WAL at once.
+ */
+export function applyConnectionPragmas(db: Database, maxRetries = 8): void {
+  db.exec("PRAGMA busy_timeout=5000;");
+  let last: unknown;
+  for (let i = 0; i < maxRetries; i++) {
+    try {
+      db.exec("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;");
+      return;
+    } catch (err) {
+      if (!isSqliteBusy(err)) throw err;
+      last = err;
+      if (i < maxRetries - 1) {
+        const delay = Math.min(50 * 2 ** i, 200);
+        const start = Date.now();
+        while (Date.now() - start < delay) { /* spin-wait */ }
+      }
+    }
+  }
+  throw last;
+}
 
 /** Counts memories as used; append `(?, ?, ...)` with their ids. */
 export const RECORD_USAGE_SQL =
