@@ -14,6 +14,20 @@ const manifest = JSON.parse(readFileSync(join(import.meta.dir, "..", "..", ".cla
   mcpServers: Record<string, { env?: Record<string, string> }>;
 };
 
+describe("plugin manifest versions", () => {
+  const read = (...p: string[]) => JSON.parse(readFileSync(join(import.meta.dir, "..", "..", ...p), "utf-8"));
+  it("plugin.json and marketplace.json carry the package version, so an install is the current release", () => {
+    const version = read("package.json").version as string;
+    const marketplace = read(".claude-plugin", "marketplace.json") as { metadata: { version: string }; plugins: { version: string; source: unknown }[] };
+    expect(read("packages", "openltm-core", "package.json").version).toBe(version);
+    expect(read(".claude-plugin", "plugin.json").version).toBe(version);
+    expect(marketplace.metadata.version).toBe(version);
+    expect(marketplace.plugins.map((p) => p.version)).toEqual([version]);
+    // No ref/sha pin: a pinned source would keep installing an old commit after a bump.
+    expect(marketplace.plugins.map((p) => p.source)).toEqual(["./"]);
+  });
+});
+
 describe("plugin manifest", () => {
   it("does not pin the MCP server's LTM_DB_PATH; passes the data dir under a non-reserved key", () => {
     const env = manifest.mcpServers.memory?.env ?? {};

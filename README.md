@@ -7,7 +7,7 @@
 **Persistent, local-first memory for Claude Code, OpenCode, Pi, OpenClaw and Hermes.**
 Your agent remembers decisions, conventions and gotchas across sessions, in one SQLite file on your disk.
 
-[![Version](https://img.shields.io/badge/version-2.24.0-blue?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.24.1-blue?style=flat-square)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
 [![npm](https://img.shields.io/npm/v/@rohirik/openltm-core?style=flat-square&logo=npm&label=npm)](https://www.npmjs.com/package/@rohirik/openltm-core)
 [![MCP](https://img.shields.io/badge/MCP-server-8B5CF6?style=flat-square)](https://modelcontextprotocol.io)

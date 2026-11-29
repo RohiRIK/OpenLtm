@@ -16,18 +16,34 @@
 import { join } from "path";
 import { pathToFileURL } from "url";
 import { normalizePluginEnv } from "./pluginEnv.js";
-import { preparePluginRuntime } from "../scripts/plugin-runtime.js";
+import { pluginRuntimeRoot, preparePluginRuntime } from "../scripts/plugin-runtime.js";
+import { pluginDepsReady } from "../scripts/ensure-deps.js";
 
 // Claude Code skips installing this plugin's packages (its bun.lock lists more
 // than one workspace), so install them on first start. Claude Code waits 30s
 // for the handshake; a slower install fails this start and the next one works.
 normalizePluginEnv();
 const root = join(import.meta.dir, "..");
+const installNeeded = !pluginDepsReady(pluginRuntimeRoot(root));
 const runtime = preparePluginRuntime(root, { waitMs: 25_000 });
 if (!runtime) {
   process.stderr.write("[ltm-mcp] the plugin's packages are still installing; the server starts next session\n");
   process.exit(1);
 }
+if (installNeeded && !process.env["LTM_MCP_REEXEC"]) {
+  // This process started before node_modules existed, and Bun keeps resolving
+  // against the tree it saw at start: `@rohirik/openltm-core/mcp` still fails
+  // with "Cannot find module" although the install is done. Hand over to a
+  // fresh process, with the same stdio, so the first start answers the
+  // handshake instead of dying until the next session.
+  const child = Bun.spawn([process.execPath, ...process.execArgv, ...process.argv.slice(1)], {
+    stdio: ["inherit", "inherit", "inherit"],
+    env: { ...process.env, LTM_MCP_REEXEC: "1" },
+  });
+  for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"] as const) process.on(sig, () => child.kill(sig));
+  process.exit(await child.exited);
+}
+delete process.env["LTM_MCP_REEXEC"];
 if (runtime !== root) {
   process.env.CLAUDE_PLUGIN_ROOT = runtime;
   process.env.LTM_CODEX_RUNTIME = runtime;
