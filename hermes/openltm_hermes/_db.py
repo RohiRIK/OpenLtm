@@ -209,25 +209,43 @@ def get_db_path(hermes_home: str) -> Path:
     return Path(hermes_home) / "openltm.db"
 
 
+# sqlite3.connect(timeout=) is seconds; PRAGMA busy_timeout is milliseconds.
+BUSY_TIMEOUT_SEC = 10
+BUSY_TIMEOUT_MS = BUSY_TIMEOUT_SEC * 1000
+
+
+def _is_sqlite_busy(err: BaseException) -> bool:
+    """True for SQLITE_BUSY / 'database is locked', not any message containing 'busy'."""
+    if not isinstance(err, sqlite3.OperationalError):
+        return False
+    code = getattr(err, "sqlite_errorcode", None)
+    busy_code = getattr(sqlite3, "SQLITE_BUSY", 5)
+    if code is not None and code == busy_code:
+        return True
+    return "database is locked" in str(err).lower()
+
+
 def apply_connection_pragmas(conn: sqlite3.Connection, max_retries: int = 8) -> None:
     """Set busy_timeout first, then retry journal_mode=WAL on 'database is locked'.
 
     PRAGMA journal_mode=WAL on a brand-new file can return SQLITE_BUSY in a few
     milliseconds and does not honor busy_timeout. Same helper as core's
-    applyConnectionPragmas.
+    applyConnectionPragmas. Always attempts the WAL switch at least once, even
+    when max_retries is 0. busy_timeout matches connect(timeout=BUSY_TIMEOUT_SEC).
     """
-    conn.execute("PRAGMA busy_timeout=5000")
+    conn.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
     last: Exception | None = None
-    for i in range(max_retries):
+    attempts = max(1, max_retries)
+    for i in range(attempts):
         try:
             conn.execute("PRAGMA journal_mode=WAL")
             conn.execute("PRAGMA foreign_keys=ON")
             return
         except sqlite3.OperationalError as err:
-            if "database is locked" not in str(err).lower() and "busy" not in str(err).lower():
+            if not _is_sqlite_busy(err):
                 raise
             last = err
-            if i < max_retries - 1:
+            if i < attempts - 1:
                 time.sleep(min(0.05 * (2 ** i), 0.2))
     if last is not None:
         raise last
@@ -235,7 +253,7 @@ def apply_connection_pragmas(conn: sqlite3.Connection, max_retries: int = 8) -> 
 
 def connect(db_path: Path) -> sqlite3.Connection:
     """Open a connection to the OpenLTM database with WAL mode."""
-    conn = sqlite3.connect(str(db_path), timeout=10)
+    conn = sqlite3.connect(str(db_path), timeout=BUSY_TIMEOUT_SEC)
     conn.row_factory = sqlite3.Row
     apply_connection_pragmas(conn)
     return conn

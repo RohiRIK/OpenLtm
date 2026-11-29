@@ -22,7 +22,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from ._db import apply_connection_pragmas
+from ._db import BUSY_TIMEOUT_SEC, apply_connection_pragmas
 from ._memory_frame import RECALLED_MEMORY_NOTICE
 from ._secrets_scrubber import ScrubRefusedError, scrub_or_refuse, scrub_payload
 
@@ -165,7 +165,7 @@ def sha256(text: str) -> str:
 
 
 def _connect(path: str) -> sqlite3.Connection:
-    conn = sqlite3.connect(path, timeout=5)
+    conn = sqlite3.connect(path, timeout=BUSY_TIMEOUT_SEC)
     conn.row_factory = sqlite3.Row
     apply_connection_pragmas(conn)
     return conn
@@ -183,7 +183,7 @@ def open_hive(path: str) -> sqlite3.Connection:
     """Open an existing hive. Never creates one."""
     if not Path(path).exists():
         raise HiveError("hive_missing", f"No hive at {path}. The owner creates one with 'ltm hive init'.")
-    conn = sqlite3.connect(f"file:{path}?mode=rw", uri=True, timeout=5)
+    conn = sqlite3.connect(f"file:{path}?mode=rw", uri=True, timeout=BUSY_TIMEOUT_SEC)
     conn.row_factory = sqlite3.Row
     apply_connection_pragmas(conn)
     version = _meta(conn, "schema_version")

@@ -131,11 +131,11 @@ export function getDb(): Database {
     const init: Promise<Database> = initDb().then((db) => {
       // configure() switched paths while this ran: this handle is for the old DB.
       if (_initPromise !== init) { db.close(); return db; }
-      // Close the cold-start handle getDb() opened so it cannot keep WAL locks
-      // or leave prepared statements bound to a discarded connection.
-      if (_db && _db !== db) {
-        try { _db.close(); } catch { /* already closed */ }
-      }
+      // Do not close a previous _db here. getDb() may already have returned
+      // that startup handle to a caller (recall() takes it, then awaits an
+      // embedding). Closing it at the swap makes those in-flight queries
+      // throw "Cannot use a closed database". Leaving the temporary handle
+      // open is a harmless leak for the process lifetime.
       _db = db;
       return db;
     }).catch((err) => {
