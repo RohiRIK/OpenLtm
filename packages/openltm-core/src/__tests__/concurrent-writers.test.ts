@@ -13,6 +13,10 @@ import { join } from "path";
 const CORE = join(import.meta.dir, "..", "index.ts");
 const WRITERS = 3;
 const PER_WRITER = 25;
+/** Concurrent first-open processes. 3 often does not reproduce the WAL race on Linux. */
+const FIRST_OPEN_WRITERS = 8;
+/** Rounds of concurrent first-open in one test so CI cannot pass on a single lucky run. */
+const FIRST_OPEN_ROUNDS = 8;
 
 describe("multi-process writers on one WAL database", () => {
   let base: string;
@@ -67,24 +71,30 @@ describe("multi-process writers on one WAL database", () => {
     }
   }, 60_000);
 
-  it("migrates a brand-new database once when 3 processes open it at once", async () => {
-    const dbPath = join(base, "fresh.db");
-    const freshEnv = { ...env, LTM_DB_PATH: dbPath };
+  it("migrates a brand-new database once when 8 processes open it at once", async () => {
+    const migrationCount = readdirSync(join(import.meta.dir, "..", "..", "migrations"))
+      .filter((f) => f.endsWith(".sql")).length;
     const script = `const c = await import(${JSON.stringify(CORE)}); await c.waitForInit();`;
-    const procs = Array.from({ length: WRITERS }, () =>
-      Bun.spawn([process.execPath, "-e", script], { env: freshEnv, stdout: "pipe", stderr: "pipe" }));
-    const results = await Promise.all(procs.map(async (p) => ({
-      exitCode: await p.exited,
-      stderr: await new Response(p.stderr).text(),
-    })));
-    for (const r of results) expect(r).toEqual({ exitCode: 0, stderr: "" });
+    // Several independent rounds, each with a fresh file: a single pass can
+    // be luck (the SQLITE_BUSY first-open race is intermittent).
+    for (let round = 0; round < FIRST_OPEN_ROUNDS; round++) {
+      const dbPath = join(base, `fresh-${round}.db`);
+      const freshEnv = { ...env, LTM_DB_PATH: dbPath };
+      const procs = Array.from({ length: FIRST_OPEN_WRITERS }, () =>
+        Bun.spawn([process.execPath, "-e", script], { env: freshEnv, stdout: "pipe", stderr: "pipe" }));
+      const results = await Promise.all(procs.map(async (p) => ({
+        exitCode: await p.exited,
+        stderr: await new Response(p.stderr).text(),
+      })));
+      for (const r of results) expect({ round, ...r }).toEqual({ round, exitCode: 0, stderr: "" });
 
-    const db = openQueryOnly(dbPath);
-    try {
-      const { n } = db.query<{ n: number }, []>("SELECT COUNT(*) AS n FROM _schema_version").get()!;
-      expect(n).toBe(readdirSync(join(import.meta.dir, "..", "..", "migrations")).filter((f) => f.endsWith(".sql")).length);
-    } finally {
-      db.close();
+      const db = openQueryOnly(dbPath);
+      try {
+        const { n } = db.query<{ n: number }, []>("SELECT COUNT(*) AS n FROM _schema_version").get()!;
+        expect({ round, n }).toEqual({ round, n: migrationCount });
+      } finally {
+        db.close();
+      }
     }
   }, 60_000);
 });

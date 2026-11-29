@@ -17,6 +17,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync } from "fs";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { dirname, join } from "path";
 import { homedir } from "os";
+import { applyConnectionPragmas } from "../sql.js";
 import { MEMORY_ORIGINS, type MemoryOrigin } from "../origin.js";
 import { scrubOrRefuse, scrubForEgress, SCRUB_FAILED_PLACEHOLDER } from "../secretsScrubber.js";
 
@@ -93,7 +94,7 @@ export function hiveHostConfig(env: NodeJS.ProcessEnv = process.env, configJson:
 export function openHive(path: string): Database {
   if (!existsSync(path)) throw new HiveError("hive_missing", `No hive at ${path}. The owner creates one with 'ltm hive init'.`);
   const db = new Database(path, { readwrite: true, create: false });
-  db.exec("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;");
+  applyConnectionPragmas(db);
   const version = metaGet(db, "schema_version");
   if (version !== String(HIVE_SCHEMA_VERSION)) {
     db.close();
@@ -117,16 +118,33 @@ export function initHive(path: string): { ownerKey: string } {
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true, mode: 0o700 });
   const db = new Database(path, { create: true });
   try {
-    db.exec("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;");
+    applyConnectionPragmas(db);
     db.exec(readFileSync(getHiveSchemaPath(), "utf-8"));
+    // Re-read after open: existsSync was a pre-create snapshot. Another
+    // process may have finished init in between; do not write a second owner.
+    if (metaGet(db, "schema_version") != null) {
+      throw new HiveError("hive_exists", `A file already exists at ${path}.`);
+    }
     const ownerKey = newSecret("hiveowner");
     const put = db.prepare("INSERT INTO hive_meta(key, value) VALUES (?, ?)");
-    db.transaction(() => {
-      put.run("schema_version", String(HIVE_SCHEMA_VERSION));
-      put.run("enabled", "0");
-      put.run("owner_key_sha256", sha256(ownerKey));
-      put.run("created_at", new Date().toISOString());
-    })();
+    try {
+      db.transaction(() => {
+        if (metaGet(db, "schema_version") != null) {
+          throw new HiveError("hive_exists", `A file already exists at ${path}.`);
+        }
+        put.run("schema_version", String(HIVE_SCHEMA_VERSION));
+        put.run("enabled", "0");
+        put.run("owner_key_sha256", sha256(ownerKey));
+        put.run("created_at", new Date().toISOString());
+      }).immediate();
+    } catch (err) {
+      if (err instanceof HiveError) throw err;
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/UNIQUE constraint failed/i.test(msg) || /hive_meta/i.test(msg) && /constraint/i.test(msg)) {
+        throw new HiveError("hive_exists", `A file already exists at ${path}.`);
+      }
+      throw err;
+    }
     audit(db, OWNER, "init", path);
     try { chmodSync(path, 0o600); } catch { /* best effort (e.g. Windows) */ }
     return { ownerKey };

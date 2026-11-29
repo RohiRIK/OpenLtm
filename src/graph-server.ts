@@ -32,7 +32,7 @@ import {
   checkRequest, dropMaskedSecretsDeep, isMaskedValue, maskSecretsDeep, maskSettings,
   nonLoopbackWarning, resolveRevealTarget, resolveServerHost, sanitizeSettingsUpdate,
 } from "./serverGuard.js";
-import { getConfigPath, CONNECTION_PRAGMAS } from "@rohirik/openltm-core";
+import { getConfigPath, applyConnectionPragmas } from "@rohirik/openltm-core";
 import type { Cluster } from "./graph-app/lib/types.js";
 
 const CLAUDE_DIR = join(homedir(), ".claude");
@@ -200,8 +200,8 @@ await Bun.write(PID_PATH, String(process.pid));
 
 // Persistent DB — opened once, PRAGMAs run once
 const db = new Database(DB_PATH);
-// busy_timeout before WAL: hooks and the MCP server write this DB concurrently.
-db.exec(CONNECTION_PRAGMAS);
+// busy_timeout before WAL, with a userspace retry: hooks and the MCP server write this DB concurrently.
+applyConnectionPragmas(db);
 // schema.sql + pending migrations (idempotent), same path as the MCP server's initDb.
 await migrateDb(db);
 

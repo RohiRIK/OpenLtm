@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync } from "fs";
 import { dirname } from "path";
 import { getDbPath, getSchemaPath } from "./paths.js";
 import { getMigrationFiles, runPendingMigrations, verifyRecordedChecksums } from "./migrations.js";
-import { CONNECTION_PRAGMAS } from "./sql.js";
+import { applyConnectionPragmas, retryOnBusy } from "./sql.js";
 import { writeQueue } from "./lib/writeQueue.js";
 import { ensureCustomSqlite, loadExtensions, getCapabilities } from "./extensions.js";
 import { syncVecIndex } from "./vec/index.js";
@@ -42,7 +42,7 @@ export async function initDb(opts?: { dbPath?: string; schemaPath?: string }): P
   // system SQLite. No-op (degrades to FTS-only) when none is available.
   ensureCustomSqlite();
   const db = new Database(DB_PATH, { create: true });
-  db.exec(CONNECTION_PRAGMAS);
+  applyConnectionPragmas(db);
   loadExtensions(db);
   await migrateDb(db);
   // Index embeddings the vec0 index is missing: a DB that predates vec wiring,
@@ -57,12 +57,16 @@ export async function initDb(opts?: { dbPath?: string; schemaPath?: string }): P
  * pending versioned migrations. A file database is migrated under a
  * cross-process lock (`<db>.migrate.lock`), so processes opening a brand-new
  * database at once do not both run the same migrations.
+ *
+ * The memories-table / `_schema_version` state is re-read inside the lock.
+ * An outside-lock read is only a fast path that skips the lock when the DB
+ * is already current. Using a stale `hasMemories === false` after waiting
+ * would re-run first-open ALTERs (`duplicate column name`) and crash.
  */
 export async function migrateDb(db: Database, schemaPath: string = SCHEMA_PATH): Promise<void> {
   const schema = readFileSync(schemaPath, "utf-8");
-  const hasMemories = tableExists(db, "memories");
   // Fast path: already current. schema.sql is CREATE IF NOT EXISTS, safe without the lock.
-  if (hasMemories && await migrationsCurrent(db)) {
+  if (tableExists(db, "memories") && await migrationsCurrent(db)) {
     db.exec(schema);
     return;
   }
@@ -78,8 +82,17 @@ export async function migrateDb(db: Database, schemaPath: string = SCHEMA_PATH):
     }
   }
   try {
+    // Re-read under the lock. The loser of a first-open race must see that
+    // the winner already applied every migration and must not run them again.
+    // Branch only on these fresh values (not the pre-lock snapshot).
+    const hasMemories = tableExists(db, "memories");
+    if (hasMemories && await migrationsCurrent(db)) {
+      db.exec(schema);
+      return;
+    }
     // An existing DB migrates first: schema.sql indexes columns that only a
-    // later migration adds (e.g. stale_flagged_at).
+    // later migration adds (e.g. stale_flagged_at). schema.sql is CREATE IF
+    // NOT EXISTS, so the exec itself is safe if the winner already applied it.
     if (hasMemories) await runPendingMigrations(db);
     db.exec(schema);
     if (!hasMemories) await runPendingMigrations(db);
@@ -118,6 +131,11 @@ export function getDb(): Database {
     const init: Promise<Database> = initDb().then((db) => {
       // configure() switched paths while this ran: this handle is for the old DB.
       if (_initPromise !== init) { db.close(); return db; }
+      // Do not close a previous _db here. getDb() may already have returned
+      // that startup handle to a caller (recall() takes it, then awaits an
+      // embedding). Closing it at the swap makes those in-flight queries
+      // throw "Cannot use a closed database". Leaving the temporary handle
+      // open is a harmless leak for the process lifetime.
       _db = db;
       return db;
     }).catch((err) => {
@@ -137,11 +155,13 @@ export function getDb(): Database {
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
     ensureCustomSqlite();
     _db = new Database(DB_PATH, { create: true });
-    _db.exec(CONNECTION_PRAGMAS);
+    applyConnectionPragmas(_db);
     loadExtensions(_db);
-    // schema.sql indexes columns only later migrations add, so it throws on an
-    // unmigrated DB; initDb (above) migrates it and swaps _db.
-    try { _db.exec(readFileSync(SCHEMA_PATH, "utf-8")); } catch { /* unmigrated DB */ }
+    // Do not exec schema.sql here. initDb/migrateDb applies it under
+    // `<db>.migrate.lock`. An unlocked exec races first-open migrations:
+    // schema.sql already contains later-migration columns, so UP hits
+    // "duplicate column name" and reconcile then fails with SQLITE_BUSY.
+    // Sync callers that need a migrated schema must waitForInit().
   }
   return _db;
 }
@@ -170,25 +190,7 @@ export function _setDbForTesting(db: Database): void {
 
 /** Retry helper for SQLITE_BUSY errors — wraps a function with automatic retry. */
 export function withRetry<T>(fn: () => T, maxRetries = 3): T {
-  let lastError: Error | null = null;
-  for (let i = 0; i < maxRetries; i++) {
-    try {
-      return fn();
-    } catch (err: unknown) {
-      const e = err as { message?: string; code?: number };
-      if (e?.message?.includes("SQLITE_BUSY") || e?.code === 5) {
-        lastError = err as Error;
-        if (i < maxRetries - 1) {
-          const delay = Math.pow(2, i) * 50;
-          const start = Date.now();
-          while (Date.now() - start < delay) { /* spin-wait */ }
-        }
-        continue;
-      }
-      throw err;
-    }
-  }
-  throw lastError;
+  return retryOnBusy(fn, maxRetries);
 }
 
 // --- Settings helpers (used by janitor + server routes) ---

@@ -1,6 +1,6 @@
 {
   "name": "openltm",
-  "version": "2.24.1",
+  "version": "2.24.2",
   "description": "OpenLTM: local long-term memory for AI coding agents (Claude Code, OpenCode, Pi, OpenClaw, Hermes)",
   "private": true,
   "workspaces": [
