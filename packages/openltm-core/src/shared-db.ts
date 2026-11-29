@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync } from "fs";
 import { dirname } from "path";
 import { getDbPath, getSchemaPath } from "./paths.js";
 import { getMigrationFiles, runPendingMigrations, verifyRecordedChecksums } from "./migrations.js";
-import { applyConnectionPragmas, isSqliteBusy } from "./sql.js";
+import { applyConnectionPragmas, retryOnBusy } from "./sql.js";
 import { writeQueue } from "./lib/writeQueue.js";
 import { ensureCustomSqlite, loadExtensions, getCapabilities } from "./extensions.js";
 import { syncVecIndex } from "./vec/index.js";
@@ -131,6 +131,11 @@ export function getDb(): Database {
     const init: Promise<Database> = initDb().then((db) => {
       // configure() switched paths while this ran: this handle is for the old DB.
       if (_initPromise !== init) { db.close(); return db; }
+      // Close the cold-start handle getDb() opened so it cannot keep WAL locks
+      // or leave prepared statements bound to a discarded connection.
+      if (_db && _db !== db) {
+        try { _db.close(); } catch { /* already closed */ }
+      }
       _db = db;
       return db;
     }).catch((err) => {
@@ -185,24 +190,7 @@ export function _setDbForTesting(db: Database): void {
 
 /** Retry helper for SQLITE_BUSY errors — wraps a function with automatic retry. */
 export function withRetry<T>(fn: () => T, maxRetries = 3): T {
-  let lastError: Error | null = null;
-  for (let i = 0; i < maxRetries; i++) {
-    try {
-      return fn();
-    } catch (err: unknown) {
-      if (isSqliteBusy(err)) {
-        lastError = err as Error;
-        if (i < maxRetries - 1) {
-          const delay = Math.pow(2, i) * 50;
-          const start = Date.now();
-          while (Date.now() - start < delay) { /* spin-wait */ }
-        }
-        continue;
-      }
-      throw err;
-    }
-  }
-  throw lastError;
+  return retryOnBusy(fn, maxRetries);
 }
 
 // --- Settings helpers (used by janitor + server routes) ---

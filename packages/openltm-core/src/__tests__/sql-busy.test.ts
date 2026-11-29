@@ -5,11 +5,13 @@
  */
 import { describe, expect, it } from "bun:test";
 import { isSqliteBusy } from "../sql.js";
+import { shouldReconcileAfterApplyFailure } from "../migrations.js";
+
+const BUN_BUSY = { code: "SQLITE_BUSY", errno: 5, message: "database is locked" };
 
 describe("isSqliteBusy", () => {
   it("matches the exact bun:sqlite SQLITE_BUSY shape", () => {
-    const bunBusy = { code: "SQLITE_BUSY", errno: 5, message: "database is locked" };
-    expect(isSqliteBusy(bunBusy)).toBe(true);
+    expect(isSqliteBusy(BUN_BUSY)).toBe(true);
   });
 
   it("matches other busy encodings", () => {
@@ -26,5 +28,17 @@ describe("isSqliteBusy", () => {
     expect(isSqliteBusy(null)).toBe(false);
     expect(isSqliteBusy(undefined)).toBe(false);
     expect(isSqliteBusy("database is locked")).toBe(false);
+  });
+});
+
+describe("shouldReconcileAfterApplyFailure", () => {
+  it("does not send exhausted SQLITE_BUSY into reconcile", () => {
+    expect(shouldReconcileAfterApplyFailure(BUN_BUSY)).toBe(false);
+    expect(shouldReconcileAfterApplyFailure({ code: "SQLITE_BUSY", errno: 5, message: "database is locked" })).toBe(false);
+  });
+
+  it("still reconciles duplicate-column / already-exists failures", () => {
+    expect(shouldReconcileAfterApplyFailure(new Error("duplicate column name: status"))).toBe(true);
+    expect(shouldReconcileAfterApplyFailure({ message: "index idx_memories_status already exists" })).toBe(true);
   });
 });

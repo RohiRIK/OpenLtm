@@ -136,7 +136,7 @@ export function initHive(path: string): { ownerKey: string } {
         put.run("enabled", "0");
         put.run("owner_key_sha256", sha256(ownerKey));
         put.run("created_at", new Date().toISOString());
-      })();
+      }).immediate();
     } catch (err) {
       if (err instanceof HiveError) throw err;
       const msg = err instanceof Error ? err.message : String(err);

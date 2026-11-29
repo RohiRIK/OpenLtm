@@ -18,7 +18,7 @@
  */
 
 import { Database } from "bun:sqlite";
-import { openQueryOnly } from "../packages/openltm-core/src/sql.js";
+import { applyConnectionPragmas, openQueryOnly } from "../packages/openltm-core/src/sql.js";
 import { existsSync, statSync, copyFileSync } from "fs";
 import { createInterface } from "readline";
 import { join } from "path";
@@ -150,7 +150,7 @@ function mergeDb(sourcePath: string, targetPath: string): { merged: number; skip
 
   // Count before
   const tgtDb = new Database(targetPath, { readwrite: true, create: false });
-  tgtDb.exec("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;");
+  applyConnectionPragmas(tgtDb);
 
   const beforeRow = tgtDb.query("SELECT COUNT(*) AS cnt FROM memories").get() as { cnt: number };
   const countBefore = beforeRow?.cnt ?? 0;

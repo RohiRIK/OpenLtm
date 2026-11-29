@@ -10,7 +10,7 @@ import { readdirSync, existsSync, statSync, lstatSync, unlinkSync, chmodSync } f
 import { join, dirname, basename } from "path";
 import { createHash } from "crypto";
 import { getDbPath, getMigrationsDir } from "./paths.js";
-import { applyConnectionPragmas, isSqliteBusy } from "./sql.js";
+import { applyConnectionPragmas, isSqliteBusy, retryOnBusy } from "./sql.js";
 
 const DB_PATH = getDbPath();
 
@@ -771,23 +771,9 @@ export interface MigrationResult {
   action: "applied" | "skipped" | "rolled_back";
 }
 
-function retryOnBusy(fn: () => void, maxRetries = 8): void {
-  let last: unknown;
-  for (let i = 0; i < maxRetries; i++) {
-    try {
-      fn();
-      return;
-    } catch (err) {
-      if (!isSqliteBusy(err)) throw err;
-      last = err;
-      if (i < maxRetries - 1) {
-        const delay = Math.min(50 * 2 ** i, 200);
-        const start = Date.now();
-        while (Date.now() - start < delay) { /* spin-wait */ }
-      }
-    }
-  }
-  throw last;
+/** SQLITE_BUSY after retries must not fall through into reconcile (that path is for duplicate-column / already-exists). */
+export function shouldReconcileAfterApplyFailure(err: unknown): boolean {
+  return !isSqliteBusy(err);
 }
 
 export async function runPendingMigrations(db?: Database): Promise<MigrationResult[]> {
@@ -830,15 +816,15 @@ export async function runPendingMigrations(db?: Database): Promise<MigrationResu
         })();
       });
     } catch (err: unknown) {
+      if (!shouldReconcileAfterApplyFailure(err)) throw err;
       // R-2: a duplicate-column / already-exists error only proves the FIRST
       // colliding statement failed — db.exec(up) aborts there, so later
       // columns, tables, indexes, and backfills may still be missing. Never
       // trust the error string: replay the migration statement by statement,
       // skipping only DDL whose object is verifiably present and running the
       // rest, all in one transaction. Any refusal or error rolls it back and
-      // fails closed. SQLITE_BUSY is retried: schema.sql already includes
-      // later-migration columns, so first-open always reconciles, and another
-      // connection can hold a lock for a few milliseconds.
+      // fails closed. Apply already retried SQLITE_BUSY; exhausted busy is
+      // rethrown above and never enters reconcile.
       try {
         retryOnBusy(() => {
           _db.transaction(() => {

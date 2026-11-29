@@ -22,6 +22,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from ._db import apply_connection_pragmas
 from ._memory_frame import RECALLED_MEMORY_NOTICE
 from ._secrets_scrubber import ScrubRefusedError, scrub_or_refuse, scrub_payload
 
@@ -166,8 +167,7 @@ def sha256(text: str) -> str:
 def _connect(path: str) -> sqlite3.Connection:
     conn = sqlite3.connect(path, timeout=5)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA foreign_keys=ON")
+    apply_connection_pragmas(conn)
     return conn
 
 
@@ -185,9 +185,7 @@ def open_hive(path: str) -> sqlite3.Connection:
         raise HiveError("hive_missing", f"No hive at {path}. The owner creates one with 'ltm hive init'.")
     conn = sqlite3.connect(f"file:{path}?mode=rw", uri=True, timeout=5)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA busy_timeout=5000")
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA foreign_keys=ON")
+    apply_connection_pragmas(conn)
     version = _meta(conn, "schema_version")
     if version != str(HIVE_SCHEMA_VERSION):
         conn.close()
@@ -214,12 +212,18 @@ def init_hive(path: str) -> str:
     conn = _connect(path)
     try:
         conn.executescript(HIVE_SCHEMA_SQL)
+        # Re-check after open: p.exists() was a pre-create snapshot.
+        if _meta(conn, "schema_version") is not None:
+            raise HiveError("hive_exists", f"A file already exists at {path}.")
         owner_key = "hiveowner_" + secrets.token_urlsafe(32)
-        conn.executemany("INSERT INTO hive_meta(key, value) VALUES (?, ?)", [
-            ("schema_version", str(HIVE_SCHEMA_VERSION)), ("enabled", "0"),
-            ("owner_key_sha256", sha256(owner_key)), ("created_at", _dt.datetime.now(_dt.timezone.utc).isoformat()),
-        ])
-        conn.commit()
+        try:
+            conn.executemany("INSERT INTO hive_meta(key, value) VALUES (?, ?)", [
+                ("schema_version", str(HIVE_SCHEMA_VERSION)), ("enabled", "0"),
+                ("owner_key_sha256", sha256(owner_key)), ("created_at", _dt.datetime.now(_dt.timezone.utc).isoformat()),
+            ])
+            conn.commit()
+        except sqlite3.IntegrityError as err:
+            raise HiveError("hive_exists", f"A file already exists at {path}.") from err
         _audit(conn, "owner", "init", path)
     finally:
         conn.close()

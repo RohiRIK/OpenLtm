@@ -30,6 +30,21 @@ export function isSqliteBusy(err: unknown): boolean {
       && (e.message.includes("SQLITE_BUSY") || e.message.includes("database is locked")));
 }
 
+/** Retry `fn` on SQLITE_BUSY. Backoff yields with Bun.sleepSync — it does not spin the CPU. */
+export function retryOnBusy<T>(fn: () => T, maxRetries = 8): T {
+  let last: unknown;
+  for (let i = 0; i < maxRetries; i++) {
+    try {
+      return fn();
+    } catch (err) {
+      if (!isSqliteBusy(err)) throw err;
+      last = err;
+      if (i < maxRetries - 1) Bun.sleepSync(Math.min(50 * 2 ** i, 200));
+    }
+  }
+  throw last;
+}
+
 /**
  * Apply WAL connection pragmas. Sets busy_timeout first, then retries
  * journal_mode=WAL in userspace because SQLite does not wait out the timeout
@@ -37,22 +52,9 @@ export function isSqliteBusy(err: unknown): boolean {
  */
 export function applyConnectionPragmas(db: Database, maxRetries = 8): void {
   db.exec("PRAGMA busy_timeout=5000;");
-  let last: unknown;
-  for (let i = 0; i < maxRetries; i++) {
-    try {
-      db.exec("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;");
-      return;
-    } catch (err) {
-      if (!isSqliteBusy(err)) throw err;
-      last = err;
-      if (i < maxRetries - 1) {
-        const delay = Math.min(50 * 2 ** i, 200);
-        const start = Date.now();
-        while (Date.now() - start < delay) { /* spin-wait */ }
-      }
-    }
-  }
-  throw last;
+  retryOnBusy(() => {
+    db.exec("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;");
+  }, maxRetries);
 }
 
 /** Counts memories as used; append `(?, ?, ...)` with their ids. */

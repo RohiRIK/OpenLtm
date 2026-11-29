@@ -13,6 +13,7 @@ import logging
 import os
 import re
 import sqlite3
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -208,12 +209,35 @@ def get_db_path(hermes_home: str) -> Path:
     return Path(hermes_home) / "openltm.db"
 
 
+def apply_connection_pragmas(conn: sqlite3.Connection, max_retries: int = 8) -> None:
+    """Set busy_timeout first, then retry journal_mode=WAL on 'database is locked'.
+
+    PRAGMA journal_mode=WAL on a brand-new file can return SQLITE_BUSY in a few
+    milliseconds and does not honor busy_timeout. Same helper as core's
+    applyConnectionPragmas.
+    """
+    conn.execute("PRAGMA busy_timeout=5000")
+    last: Exception | None = None
+    for i in range(max_retries):
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA foreign_keys=ON")
+            return
+        except sqlite3.OperationalError as err:
+            if "database is locked" not in str(err).lower() and "busy" not in str(err).lower():
+                raise
+            last = err
+            if i < max_retries - 1:
+                time.sleep(min(0.05 * (2 ** i), 0.2))
+    if last is not None:
+        raise last
+
+
 def connect(db_path: Path) -> sqlite3.Connection:
     """Open a connection to the OpenLTM database with WAL mode."""
     conn = sqlite3.connect(str(db_path), timeout=10)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA foreign_keys=ON")
+    apply_connection_pragmas(conn)
     return conn
 
 
