@@ -10,20 +10,26 @@ on:
       - "v*"
   workflow_dispatch:
 
+# Least privilege: the jobs below add id-token: write where they need OIDC.
 permissions:
   contents: read
-  id-token: write    # for npm provenance
 
 jobs:
   publish:
     name: Publish @rohirik/* packages
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write    # npm OIDC trusted publishing + provenance
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: latest
+          no-cache: true   # publishing job: don't restore/save a shared cache
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -40,7 +46,7 @@ jobs:
       # Node 24: latest npm (12.x) requires node ^22.22.2 || ^24.15.0 || >=26 —
       # node 20 can't host `npm install -g npm@latest` (EBADENGINE).
       - name: Setup Node.js for npm publish
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24"
 
@@ -83,14 +89,20 @@ jobs:
     needs: publish
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write    # ClawHub trusted publisher (GitHub OIDC)
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: latest
+          no-cache: true   # publishing job: don't restore/save a shared cache
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24"
 
