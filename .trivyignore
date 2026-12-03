@@ -1,0 +1,57 @@
+# Remaining HIGH tar CVEs after pinning to 7.5.24 (newest 7.x).
+# Fixed only in tar 8, which breaks node-gyp@12.4.0 and pacote@21.5.1.
+# Trivy 0.70 (CI default) supports exp: expiry. Entries expire 2027-03-04.
+
+# tar 8 fix incompatible with node-gyp@12 / pacote@21 tar-7 API; dev-only via @opencode/plugin; revisit when they support tar 8
+CVE-2026-140230 exp:2027-03-04
+
+# tar 8 fix incompatible with node-gyp@12 / pacote@21 tar-7 API; dev-only via @opencode/plugin; revisit when they support tar 8
+CVE-2026-140231 exp:2027-03-04
+
+# tar 8 fix incompatible with node-gyp@12 / pacote@21 tar-7 API; dev-only via @opencode/plugin; revisit when they support tar 8
+CVE-2026-140234 exp:2027-03-04
+
+# tar 8 fix incompatible with node-gyp@12 / pacote@21 tar-7 API; dev-only via @opencode/plugin; revisit when they support tar 8
+CVE-2026-140235 exp:2027-03-04
+
+# tar 8 fix incompatible with node-gyp@12 / pacote@21 tar-7 API; dev-only via @opencode/plugin; revisit when they support tar 8
+CVE-2026-140236 exp:2027-03-04
+
+# tar 8 fix incompatible with node-gyp@12 / pacote@21 tar-7 API; dev-only via @opencode/plugin; revisit when they support tar 8
+CVE-2026-140238 exp:2027-03-04
+
+# tar 8 fix incompatible with node-gyp@12 / pacote@21 tar-7 API; dev-only via @opencode/plugin; revisit when they support tar 8
+CVE-2026-140239 exp:2027-03-04
+
+# tar 8 fix incompatible with node-gyp@12 / pacote@21 tar-7 API; dev-only via @opencode/plugin; revisit when they support tar 8
+CVE-2026-140240 exp:2027-03-04
+
+# tar 8 fix incompatible with node-gyp@12 / pacote@21 tar-7 API; dev-only via @opencode/plugin; revisit when they support tar 8
+CVE-2026-140241 exp:2027-03-04
+
+# tar 8 fix incompatible with node-gyp@12 / pacote@21 tar-7 API; dev-only via @opencode/plugin; revisit when they support tar 8
+CVE-2026-140244 exp:2027-03-04
+
+# tar 8 fix incompatible with node-gyp@12 / pacote@21 tar-7 API; dev-only via @opencode/plugin; revisit when they support tar 8
+CVE-2026-140245 exp:2027-03-04
+
+# tar 8 fix incompatible with node-gyp@12 / pacote@21 tar-7 API; dev-only via @opencode/plugin; revisit when they support tar 8
+CVE-2026-140246 exp:2027-03-04
+
+# tar 8 fix incompatible with node-gyp@12 / pacote@21 tar-7 API; dev-only via @opencode/plugin; revisit when they support tar 8
+CVE-2026-140247 exp:2027-03-04
+
+# tar 8 fix incompatible with node-gyp@12 / pacote@21 tar-7 API; dev-only via @opencode/plugin; revisit when they support tar 8
+CVE-2026-140248 exp:2027-03-04
+
+# tar 8 fix incompatible with node-gyp@12 / pacote@21 tar-7 API; dev-only via @opencode/plugin; revisit when they support tar 8
+CVE-2026-140249 exp:2027-03-04
+
+# tar 8 fix incompatible with node-gyp@12 / pacote@21 tar-7 API; dev-only via @opencode/plugin; revisit when they support tar 8
+CVE-2026-140250 exp:2027-03-04
+
+# tar 8 fix incompatible with node-gyp@12 / pacote@21 tar-7 API; dev-only via @opencode/plugin; revisit when they support tar 8
+CVE-2026-140251 exp:2027-03-04
+
+# tar 8 fix incompatible with node-gyp@12 / pacote@21 tar-7 API; dev-only via @opencode/plugin; revisit when they support tar 8
+CVE-2026-140252 exp:2027-03-04
