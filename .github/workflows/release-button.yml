@@ -10,9 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  actions: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: release
@@ -23,16 +21,21 @@ jobs:
     name: Check main and tag it
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write    # push the tag, create the GitHub Release
+      actions: write     # gh workflow run publish.yml
     outputs:
       tag: ${{ steps.version.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          persist-credentials: true   # this job pushes (tag / branch) with the checkout credentials; it uploads no artifacts
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: latest
+          no-cache: true   # release job: don't restore/save a shared cache
 
       - run: bun install --frozen-lockfile
 
@@ -83,7 +86,7 @@ jobs:
         run: awk "/^## \[${TAG#v}\]/{flag=1; next} /^## \[/{flag=0} flag" CHANGELOG.md > release_notes.md
 
       - name: Create the GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           body_path: release_notes.md
@@ -102,12 +105,16 @@ jobs:
     name: Open the Hermes catalog re-pin PR
     needs: tag
     runs-on: ubuntu-latest
+    permissions:
+      contents: write        # push the release/catalog-* branch
+      pull-requests: write   # gh pr create
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          persist-credentials: true   # this job pushes (tag / branch) with the checkout credentials; it uploads no artifacts
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: latest
 

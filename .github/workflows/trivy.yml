@@ -8,15 +8,20 @@ on:
   schedule:
     - cron: "0 6 * * 1"   # weekly Monday 06:00 UTC
 
+permissions:
+  contents: read
+
 jobs:
   trivy:
     name: Trivy CVE Scan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Run Trivy (filesystem scan)
-        uses: aquasecurity/trivy-action@master
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: .
