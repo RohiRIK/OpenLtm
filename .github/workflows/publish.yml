@@ -46,7 +46,7 @@ jobs:
       # Node 24: latest npm (12.x) requires node ^22.22.2 || ^24.15.0 || >=26 —
       # node 20 can't host `npm install -g npm@latest` (EBADENGINE).
       - name: Setup Node.js for npm publish
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
 
@@ -102,7 +102,7 @@ jobs:
           bun-version: latest
           no-cache: true   # publishing job: don't restore/save a shared cache
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
 
