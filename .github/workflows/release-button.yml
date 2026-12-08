@@ -105,14 +105,41 @@ jobs:
     name: Open the Hermes catalog re-pin PR
     needs: tag
     runs-on: ubuntu-latest
+    # The push and the PR use a rohirik-release GitHub App token, not the
+    # workflow token, so the PR triggers CI (a branch pushed or a PR opened with
+    # GITHUB_TOKEN triggers no workflows). The workflow token needs only read here.
+    # The tag job above stays on GITHUB_TOKEN on purpose: its tag push must not fire
+    # push events, because Publish is dispatched explicitly.
     permissions:
-      contents: write        # push the release/catalog-* branch
-      pull-requests: write   # gh pr create
+      contents: read
     steps:
+      # No fallback to GITHUB_TOKEN: a catalog PR that silently gets no CI is the
+      # problem this fixes, so a missing credential fails the job with a clear message.
+      - name: Check release App credentials
+        env:
+          RELEASE_APP_CLIENT_ID: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+        run: |
+          missing=""
+          [ -n "$RELEASE_APP_CLIENT_ID" ] || missing="$missing variable RELEASE_APP_CLIENT_ID"
+          [ -n "$RELEASE_APP_PRIVATE_KEY" ] || missing="$missing secret RELEASE_APP_PRIVATE_KEY"
+          if [ -n "$missing" ]; then
+            echo "::error title=Release App credentials missing::Missing:${missing}. Add them under Settings > Secrets and variables > Actions. The tag and release above already succeeded; only the catalog PR is skipped."
+            exit 1
+          fi
+
+      - name: Create release App token
+        id: app-token
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-          persist-credentials: true   # this job pushes (tag / branch) with the checkout credentials; it uploads no artifacts
+          token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: true   # this job pushes the branch with the App token via the checkout credentials; it uploads no artifacts
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
@@ -122,7 +149,7 @@ jobs:
 
       - name: Pin the catalog entry to the tag and open a PR
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
           TAG: ${{ needs.tag.outputs.tag }}
         run: |
           git fetch --tags --force
