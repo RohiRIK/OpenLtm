@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-var ee=Object.defineProperty;var te=(e,t)=>()=>(e&&(t=e(e=0)),t);var re=(e,t)=>{for(var r in t)ee(e,r,{get:t[r],enumerable:!0})};var q={};re(q,{extractAndLearn:()=>Je,extractProposals:()=>Ke});import{learn as He,getLlmConfig as Y,callLlm as W}from"@rohirik/openltm-core";async function Je(e,t,r){let n=Y();if(!n)return;let o=r.preamble?`${r.preamble}
+var ee=Object.defineProperty;var te=(e,t,r)=>()=>{if(r)throw r[0];try{return e&&(t=e(e=0)),t}catch(n){throw r=[n],n}};var re=(e,t)=>{for(var r in t)ee(e,r,{get:t[r],enumerable:!0})};var q={};re(q,{extractAndLearn:()=>Je,extractProposals:()=>Ke});import{learn as He,getLlmConfig as Y,callLlm as W}from"@rohirik/openltm-core";async function Je(e,t,r){let n=Y();if(!n)return;let o=r.preamble?`${r.preamble}
 
 ${e}`:e,i=await W(n,o,{systemPrompt:z,maxTokens:800,raw:!0});if(!i)return;let s;try{s=JSON.parse(i.replace(/^```json\s*/i,"").replace(/```\s*$/,"").trim())}catch{return}for(let{key:a,category:c,importance:g}of X)for(let l of(s[a]??[]).slice(0,5))l.length>10&&He({content:l,category:c,importance:g,project_scope:t,source:r.source,tags:r.tags,skipExport:!0});return s.progress?.length>5?s.progress:void 0}async function Ke(e,t,r){let n=Y();if(!n)return{proposals:[],progress:void 0};let o=r.preamble?`${r.preamble}
 
