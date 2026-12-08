@@ -55,3 +55,12 @@ CVE-2026-140251 exp:2027-03-04
 
 # tar 8 fix incompatible with node-gyp@12 / pacote@21 tar-7 API; dev-only via @opencode/plugin; revisit when they support tar 8
 CVE-2026-140252 exp:2027-03-04
+
+# tar 8 fix incompatible with node-gyp@12 / pacote@21 tar-7 API; dev-only via @opencode/plugin; revisit when they support tar 8
+CVE-2026-140118 exp:2027-03-04
+
+# tar 8 fix incompatible with node-gyp@12 / pacote@21 tar-7 API; dev-only via @opencode/plugin; revisit when they support tar 8
+CVE-2026-140119 exp:2027-03-04
+
+# tar 8 fix incompatible with node-gyp@12 / pacote@21 tar-7 API; dev-only via @opencode/plugin; revisit when they support tar 8
+CVE-2026-140229 exp:2027-03-04
