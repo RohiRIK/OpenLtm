@@ -193,8 +193,11 @@ jobs:
             git -c http.https://github.com/.extraheader="AUTHORIZATION: basic ${basic}" \
               push origin "$BRANCH"
           fi
-          if GH_TOKEN="$APP_TOKEN" gh pr view "$BRANCH" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "A pull request for ${BRANCH} already exists; not opening another."
+          # Count only OPEN pull requests for the branch: a closed or merged one
+          # must not stop a new re-pin PR from being opened.
+          open_prs="$(GH_TOKEN="$APP_TOKEN" gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open --json number --jq length)"
+          if [ "$open_prs" != "0" ]; then
+            echo "An open pull request for ${BRANCH} already exists; not opening another."
           else
             GH_TOKEN="$APP_TOKEN" gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
               --title "chore(catalog): pin the Hermes catalog entry to ${TAG}" \
