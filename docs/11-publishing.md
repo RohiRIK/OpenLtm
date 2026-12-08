@@ -27,9 +27,12 @@ CI tested: it checks versions, changelog, that the tag is new and that CI passed
 pushes the tag, creates the GitHub Release, dispatches Publish at the tag (npm,
 then ClawHub in the same run; a tag pushed with `GITHUB_TOKEN` fires no push
 events, so nothing runs twice), and opens a PR pinning the repo's Hermes
-catalog entry to the tag. Needs **Settings → Actions → General → Allow GitHub
-Actions to create and approve pull requests** for that last PR; a PR opened by
-`GITHUB_TOKEN` does not run CI, so merge it with the admin bypass.
+catalog entry to the tag. That last job pushes the branch and opens the PR with
+a token from the `rohirik-release` GitHub App (Actions variable
+`RELEASE_APP_CLIENT_ID`, Actions secret `RELEASE_APP_PRIVATE_KEY`), so the PR runs
+CI like any other; the tag job stays on `GITHUB_TOKEN`. If either is missing the
+catalog job fails with a message that names it (the tag and release are already
+done); there is no fallback to `GITHUB_TOKEN`.
 
 Nothing to submit. This is also the channel OpenClaw can install from directly.
 
