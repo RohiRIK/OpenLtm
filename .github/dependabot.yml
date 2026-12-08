@@ -4,8 +4,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
-  - package-ecosystem: npm
-    directory: /
+  - package-ecosystem: bun
+    directories:
+      - "/"
+      - "/graph-app"
     schedule:
       interval: weekly
   - package-ecosystem: docker
