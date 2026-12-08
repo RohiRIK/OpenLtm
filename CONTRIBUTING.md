@@ -82,9 +82,11 @@ Both must pass before a PR is reviewable. For changes to hooks, the MCP server, 
 
 ## Pull requests
 
+Open pull requests against `dev`. `main` only receives reviewed `dev` → `main` promotion pull requests at release time.
+
 `main` is protected: force-pushes and deletions are blocked, and a PR with one approving review and resolved conversations is required to merge.
 
-1. Branch from `main`.
+1. Branch from `dev`.
 2. Make the change with tests; keep the diff focused.
 3. `bun run test && bun run typecheck && bun run verify-version`.
 4. Open a PR describing **what** changed and **why**. Link the issue.
