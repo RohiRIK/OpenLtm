@@ -113,10 +113,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      # Check out and install BEFORE any App token exists, so no credential is
-      # saved in .git/config while `bun install` runs its install scripts
-      # (postinstall included). This checkout uses the workflow token, which is
-      # read-only here, and does not persist it.
+      # This job runs no `bun install`: scripts/catalog-sync.ts imports only
+      # node built-ins (fs, path, child_process), verified by running it in a
+      # clone without node_modules. So no dependency install scripts run here,
+      # and no cache is restored or saved.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
@@ -125,8 +125,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: latest
-
-      - run: bun install --frozen-lockfile
+          no-cache: true
 
       # No fallback to GITHUB_TOKEN: a catalog PR that silently gets no CI is the
       # problem this fixes, so a missing credential fails the job with a clear message.
@@ -153,15 +152,17 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
 
-      - name: Pin the catalog entry to the tag and open a PR
+      # Runs the sync and the commit with NO App token in the environment.
+      - name: Pin the catalog entry to the tag and commit it
+        id: pin
         env:
-          APP_TOKEN: ${{ steps.app-token.outputs.token }}
           TAG: ${{ needs.tag.outputs.tag }}
         run: |
           git fetch --tags --force
           bun run catalog:sync "$TAG"
           if git diff --quiet; then
             echo "Catalog entry already pinned to ${TAG}"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           BRANCH="release/catalog-${TAG}"
@@ -169,11 +170,33 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$BRANCH"
           git commit -am "chore(catalog): pin the Hermes catalog entry to ${TAG}"
-          # Authenticate this one push with the App token, passed on the command
-          # line only: it is not written to .git/config, and no other step runs after.
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+
+      # Only this step gets the App token. A re-run is safe: the branch push is
+      # skipped when the remote branch already exists, and the PR is opened only
+      # when none exists for the branch.
+      - name: Push the branch and open the catalog PR
+        if: steps.pin.outputs.changed == 'true'
+        env:
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          TAG: ${{ needs.tag.outputs.tag }}
+          BRANCH: ${{ steps.pin.outputs.branch }}
+        run: |
+          # Authenticate the push with the App token, passed on the command line
+          # only: it is not written to .git/config, and no other step runs after.
           basic="$(printf 'x-access-token:%s' "$APP_TOKEN" | base64 | tr -d '\n')"
-          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic ${basic}" \
-            push origin "$BRANCH"
-          GH_TOKEN="$APP_TOKEN" gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
-            --title "chore(catalog): pin the Hermes catalog entry to ${TAG}" \
-            --body "Opened by the one-click Release workflow after tagging ${TAG}. Runs \`bun run catalog:sync ${TAG}\` so \`catalog:drift\` stays green. The upstream re-pin PR to NousResearch/hermes-agent is still manual."
+          echo "::add-mask::${basic}"
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
+            echo "Branch ${BRANCH} already exists on the remote; not pushing again."
+          else
+            git -c http.https://github.com/.extraheader="AUTHORIZATION: basic ${basic}" \
+              push origin "$BRANCH"
+          fi
+          if GH_TOKEN="$APP_TOKEN" gh pr view "$BRANCH" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "A pull request for ${BRANCH} already exists; not opening another."
+          else
+            GH_TOKEN="$APP_TOKEN" gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
+              --title "chore(catalog): pin the Hermes catalog entry to ${TAG}" \
+              --body "Opened by the one-click Release workflow after tagging ${TAG}. Runs \`bun run catalog:sync ${TAG}\` so \`catalog:drift\` stays green. The upstream re-pin PR to NousResearch/hermes-agent is still manual."
+          fi
