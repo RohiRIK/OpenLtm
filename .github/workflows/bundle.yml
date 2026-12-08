@@ -12,14 +12,14 @@ name: Verify hook bundle freshness
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - 'hooks/src/**'
       - 'hooks/lib/**'
       - 'packages/openltm-core/src/**'
       - 'package.json'
   pull_request:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - 'hooks/src/**'
       - 'hooks/lib/**'
