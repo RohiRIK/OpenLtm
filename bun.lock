@@ -21,7 +21,7 @@
     },
     "packages/adapter-openclaw": {
       "name": "@rohirik/openclaw-ltm",
-      "version": "2.23.0",
+      "version": "2.24.2",
       "dependencies": {
         "@rohirik/openltm-core": "workspace:*",
         "typebox": "^1.3.34",
@@ -38,7 +38,7 @@
     },
     "packages/adapter-opencode": {
       "name": "@rohirik/opencode-ltm",
-      "version": "2.23.0",
+      "version": "2.24.2",
       "dependencies": {
         "@rohirik/openltm-core": "workspace:*",
       },
@@ -57,7 +57,7 @@
     },
     "packages/adapter-pi": {
       "name": "@rohirik/pi-ltm",
-      "version": "2.23.0",
+      "version": "2.24.2",
       "dependencies": {
         "@rohirik/openltm-core": "workspace:*",
       },
@@ -73,7 +73,7 @@
     },
     "packages/openltm-core": {
       "name": "@rohirik/openltm-core",
-      "version": "2.23.0",
+      "version": "2.24.2",
       "bin": {
         "ltm": "src/cli/bin.ts",
         "openltm": "src/cli/bin.ts",
@@ -84,7 +84,7 @@
         "@iarna/toml": "^2.2.5",
         "@modelcontextprotocol/sdk": "^1.31.0",
         "bun-types": "^1.0.0",
-        "cross-spawn": "^7.1.0",
+        "cross-spawn": "^8.0.0",
         "sqlite-vec": "0.1.9",
         "zod": "^4.6.6",
       },
@@ -858,7 +858,7 @@
 
     "@rohirik/opencode-ltm/@types/bun": ["@types/bun@1.4.3", "", { "dependencies": { "bun-types": "1.4.3" } }, "sha512-N67Pqy8JXbAY/j0tNraS3V5mubGvc6rrrNDmDCtZLlFzccbUJPDb0tvgUBC5q4m8ybkP93Jcn1QB+RYQ6PvBhw=="],
 
-    "@rohirik/openltm-core/bun-types": ["bun-types@1.4.2", "", { "dependencies": { "@types/node": "*" } }, "sha512-bxV1FgK7yBIzjRe5zBozIM4Bem11ZJcCXSrjWRG3YWLt8yFDePu4cLjpebO8OvPeIE9trbyPF4fuj3Cia4Fj3w=="],
+    "@rohirik/openltm-core/bun-types": ["bun-types@1.4.3", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-tinRJNGOmUN+tEAsn2y2e942n9JHRHR42iUYzDH75NmhJqVBokGSQkkfSFdNWwsANIdrK6ACH9t01M452YyTwg=="],
 
     "@types/bun/bun-types": ["bun-types@1.4.2", "", { "dependencies": { "@types/node": "*" } }, "sha512-bxV1FgK7yBIzjRe5zBozIM4Bem11ZJcCXSrjWRG3YWLt8yFDePu4cLjpebO8OvPeIE9trbyPF4fuj3Cia4Fj3w=="],
 
