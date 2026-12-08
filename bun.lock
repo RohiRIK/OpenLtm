@@ -12,7 +12,7 @@
         "zod": "^4.6.6",
       },
       "devDependencies": {
-        "@russellthehippo/honker-bun": "0.2.2",
+        "@russellthehippo/honker-bun": "0.4.2",
         "@types/node": "^20.0.0",
         "bun-types": "^1.0.0",
         "esbuild": "^0.25.0",
@@ -21,7 +21,7 @@
     },
     "packages/adapter-openclaw": {
       "name": "@rohirik/openclaw-ltm",
-      "version": "2.23.0",
+      "version": "2.24.2",
       "dependencies": {
         "@rohirik/openltm-core": "workspace:*",
         "typebox": "^1.3.34",
@@ -38,7 +38,7 @@
     },
     "packages/adapter-opencode": {
       "name": "@rohirik/opencode-ltm",
-      "version": "2.23.0",
+      "version": "2.24.2",
       "dependencies": {
         "@rohirik/openltm-core": "workspace:*",
       },
@@ -57,7 +57,7 @@
     },
     "packages/adapter-pi": {
       "name": "@rohirik/pi-ltm",
-      "version": "2.23.0",
+      "version": "2.24.2",
       "dependencies": {
         "@rohirik/openltm-core": "workspace:*",
       },
@@ -73,7 +73,7 @@
     },
     "packages/openltm-core": {
       "name": "@rohirik/openltm-core",
-      "version": "2.23.0",
+      "version": "2.24.2",
       "bin": {
         "ltm": "src/cli/bin.ts",
         "openltm": "src/cli/bin.ts",
@@ -92,7 +92,7 @@
         "@types/node": "^20.0.0",
       },
       "optionalDependencies": {
-        "@russellthehippo/honker-bun": "^0.2.2",
+        "@russellthehippo/honker-bun": "^0.4.2",
       },
     },
   },
@@ -324,7 +324,15 @@
 
     "@rohirik/pi-ltm": ["@rohirik/pi-ltm@workspace:packages/adapter-pi"],
 
-    "@russellthehippo/honker-bun": ["@russellthehippo/honker-bun@0.2.2", "", { "peerDependencies": { "typescript": "^5" } }, "sha512-dWVTIg3ab31TuZI3Ky7/9Oui7wTbgqXlw90jhFmRVcCiGdtDWmPNuR5zrJQYGg6yYZfm6UkwsdxCcJHotkbdMQ=="],
+    "@russellthehippo/honker-bun": ["@russellthehippo/honker-bun@0.4.2", "", { "optionalDependencies": { "@russellthehippo/honker-ext-darwin-arm64": "0.4.6", "@russellthehippo/honker-ext-darwin-x64": "0.4.6", "@russellthehippo/honker-ext-linux-arm64-gnu": "0.4.6", "@russellthehippo/honker-ext-linux-x64-gnu": "0.4.6" }, "peerDependencies": { "typescript": "^5" } }, "sha512-y6wjaUHDLI+h2GDcvtw4gLvLRxnqmrlBMkTVDjhMRKp86yQYjNPJqcP5PTCszyASVDEkTRvrz1f6CflXKLkSaQ=="],
+
+    "@russellthehippo/honker-ext-darwin-arm64": ["@russellthehippo/honker-ext-darwin-arm64@0.4.6", "", { "os": "darwin", "cpu": "arm64" }, "sha512-WAGssCw2kA5Qlbv2c0PzNwpx9BLmB2Rmf4aovQjGXxP8kI496o2y5VnTnTKBgOi0TWvVLYVYa1PKfrng/UC8sg=="],
+
+    "@russellthehippo/honker-ext-darwin-x64": ["@russellthehippo/honker-ext-darwin-x64@0.4.6", "", { "os": "darwin", "cpu": "x64" }, "sha512-gGlEGPgiFbysF/NFb88PYY8PMZjXI6T7oqH2O2FSRu5ktwkSQUyELID9G/zC9Wi5blw/Hx1iTsI3hQl1rcRfkQ=="],
+
+    "@russellthehippo/honker-ext-linux-arm64-gnu": ["@russellthehippo/honker-ext-linux-arm64-gnu@0.4.6", "", { "os": "linux", "cpu": "arm64" }, "sha512-1SpEfmAlvG9dgIXFHkYWHdp8cyaqZdnEoupmVvuOe7ecXwQUzNCeBsATFGD737fE+BfrrV0yUPI3cfx07uB5AQ=="],
+
+    "@russellthehippo/honker-ext-linux-x64-gnu": ["@russellthehippo/honker-ext-linux-x64-gnu@0.4.6", "", { "os": "linux", "cpu": "x64" }, "sha512-cqD9kAn01tTNdIM+DxJ1ZlNuCan7PM2hO1ZXxSmPkR5SZ93APz+4SKLvmnBkWtVKz4Z95W0yzUY6Lmag6uCG+g=="],
 
     "@sigstore/bundle": ["@sigstore/bundle@4.0.0", "", { "dependencies": { "@sigstore/protobuf-specs": "^0.5.0" } }, "sha512-NwCl5Y0V6Di0NexvkTqdoVfmjTaQwoLM236r89KEojGmq/jMls8S+zb7yOwAPdXvbwfKDlP+lmXgAL4vKSQT+A=="],
 
@@ -858,7 +866,7 @@
 
     "@rohirik/opencode-ltm/@types/bun": ["@types/bun@1.4.3", "", { "dependencies": { "bun-types": "1.4.3" } }, "sha512-N67Pqy8JXbAY/j0tNraS3V5mubGvc6rrrNDmDCtZLlFzccbUJPDb0tvgUBC5q4m8ybkP93Jcn1QB+RYQ6PvBhw=="],
 
-    "@rohirik/openltm-core/bun-types": ["bun-types@1.4.2", "", { "dependencies": { "@types/node": "*" } }, "sha512-bxV1FgK7yBIzjRe5zBozIM4Bem11ZJcCXSrjWRG3YWLt8yFDePu4cLjpebO8OvPeIE9trbyPF4fuj3Cia4Fj3w=="],
+    "@rohirik/openltm-core/bun-types": ["bun-types@1.4.3", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-tinRJNGOmUN+tEAsn2y2e942n9JHRHR42iUYzDH75NmhJqVBokGSQkkfSFdNWwsANIdrK6ACH9t01M452YyTwg=="],
 
     "@types/bun/bun-types": ["bun-types@1.4.2", "", { "dependencies": { "@types/node": "*" } }, "sha512-bxV1FgK7yBIzjRe5zBozIM4Bem11ZJcCXSrjWRG3YWLt8yFDePu4cLjpebO8OvPeIE9trbyPF4fuj3Cia4Fj3w=="],
 

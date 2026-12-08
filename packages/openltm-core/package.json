@@ -57,7 +57,7 @@
     "zod": "^4.6.6"
   },
   "optionalDependencies": {
-    "@russellthehippo/honker-bun": "^0.2.2"
+    "@russellthehippo/honker-bun": "^0.4.2"
   },
   "devDependencies": {
     "@types/node": "^20.0.0"
