@@ -27,7 +27,7 @@ jobs:
     outputs:
       tag: ${{ steps.version.outputs.tag }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: true   # this job pushes (tag / branch) with the checkout credentials; it uploads no artifacts
@@ -117,7 +117,7 @@ jobs:
       # node built-ins (fs, path, child_process), verified by running it in a
       # clone without node_modules. So no dependency install scripts run here,
       # and no cache is restored or saved.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
