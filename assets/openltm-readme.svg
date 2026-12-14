@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="470" viewBox="0 0 1200 470" role="img" aria-labelledby="title desc">
+  <title id="title">OpenLTM — Memory that stays with your code</title>
+  <desc id="desc">Two coding sessions share decisions, gotchas and conventions through one local SQLite store.</desc>
+  <defs>
+    <linearGradient id="background" x2="1" y2="1">
+      <stop stop-color="#191326"/><stop offset="1" stop-color="#101017"/>
+    </linearGradient>
+    <linearGradient id="thread">
+      <stop stop-color="#eab886"/><stop offset="1" stop-color="#c5adff"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0v32" fill="none" stroke="#d9c5ff" stroke-opacity=".09"/>
+    </pattern>
+    <clipPath id="panel"><rect width="1198" height="468" x="1" y="1" rx="28"/></clipPath>
+  </defs>
+  <g clip-path="url(#panel)">
+    <rect width="1200" height="470" fill="url(#background)"/>
+    <rect x="627" y="0" width="573" height="470" fill="url(#grid)"/>
+    <path d="M627 0v470" stroke="#b3a2cf" stroke-opacity=".24"/>
+  </g>
+  <rect width="1198" height="468" x="1" y="1" rx="28" fill="none" stroke="#5c4f72" stroke-width="2"/>
+
+  <g font-family="ui-monospace,Consolas,'Liberation Mono',monospace">
+    <path d="M54 69h23l-8 11 8 11H54l8-11Z" fill="none" stroke="#eab886" stroke-width="2.6" stroke-linejoin="round"/>
+    <text x="94" y="87" fill="#eab886" font-size="20" font-weight="700" letter-spacing="2.8">LOCAL-FIRST AGENT MEMORY</text>
+  </g>
+  <g font-family="system-ui,'DejaVu Sans',sans-serif">
+    <text x="50" y="228" fill="#faf7ff" font-size="110" font-weight="780" letter-spacing="-6">Open<tspan fill="#cfbdff">LTM</tspan></text>
+    <text x="54" y="293" fill="#f1e8ff" font-size="34" font-weight="630">Memory that stays with</text>
+    <text x="54" y="335" fill="#f1e8ff" font-size="34" font-weight="630">your code.</text>
+  </g>
+  <path d="M54 382h514" stroke="#5d5073"/>
+  <text x="54" y="422" font-family="ui-monospace,Consolas,'Liberation Mono',monospace" fill="#c3b9d3" font-size="20">SQLite · MCP · Across sessions</text>
+
+  <g font-family="system-ui,'DejaVu Sans',sans-serif">
+    <path d="M718 130v42m0 126v42" stroke="url(#thread)" stroke-width="2.5"/>
+    <path d="m712 162 6 7 6-7m-12 168 6 7 6-7" fill="none" stroke="#d6bcff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="678" y="48" width="470" height="82" rx="15" fill="#211a31" stroke="#625376"/>
+    <circle cx="718" cy="89" r="14" fill="#30243f"/>
+    <path d="m713 85 4 4-4 4m7 0h5" fill="none" stroke="#eab886" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="751" y="84" fill="#f1e8ff" font-size="24" font-weight="650">Session A</text>
+    <text x="751" y="109" fill="#c3b9d3" font-size="17">Learns a project decision</text>
+    <text x="1116" y="96" text-anchor="end" fill="#eab886" font-size="16" font-weight="700">LEARN</text>
+
+    <rect x="678" y="172" width="470" height="126" rx="15" fill="#292039" stroke="#a792cf" stroke-width="1.5"/>
+    <ellipse cx="718" cy="217" rx="14" ry="6" fill="#30243f" stroke="#eab886" stroke-width="2"/>
+    <path d="M704 217v21c0 8 28 8 28 0v-21m-28 10c0 8 28 8 28 0" fill="none" stroke="#eab886" stroke-width="2"/>
+    <text x="751" y="221" font-family="ui-monospace,Consolas,'Liberation Mono',monospace" fill="#f4eaff" font-size="26" font-weight="700">openltm.db</text>
+    <text x="751" y="249" fill="#d8cce8" font-size="18">Decisions, gotchas, conventions</text>
+    <text x="751" y="273" fill="#d8cce8" font-size="18">Stored on your machine</text>
+
+    <rect x="678" y="340" width="470" height="82" rx="15" fill="#211a31" stroke="#625376"/>
+    <circle cx="718" cy="381" r="14" fill="#30243f"/>
+    <path d="m713 377 4 4-4 4m7 0h5" fill="none" stroke="#cfbdff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="751" y="376" fill="#f1e8ff" font-size="24" font-weight="650">Session B</text>
+    <text x="751" y="401" fill="#c3b9d3" font-size="17">Recalls it when needed</text>
+    <text x="1116" y="388" text-anchor="end" fill="#cfbdff" font-size="16" font-weight="700">RECALL</text>
+  </g>
+</svg>

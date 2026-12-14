@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.24.5] — 2026-12-14
+
+### Changed
+- Refreshed the README banner and added an isolated CLI quickstart.
+
 ## [2.24.4] — 2026-12-14
 
 ### Changed
