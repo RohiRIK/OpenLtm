@@ -9,7 +9,20 @@ permissions:
   contents: read
 
 jobs:
+  verify-source:
+    name: Verify stable tag on main
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: bash scripts/verify-release-source.sh "$GITHUB_REF"
+
   release:
+    needs: verify-source
     name: Create Release
     runs-on: ubuntu-latest
     permissions:

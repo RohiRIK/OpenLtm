@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.24.4] — 2026-12-14
+
+### Changed
+- Stable release workflows verify that the tag matches the manifest and points to a commit on main before publishing. The one-click release also requires a successful security scan.
+
 ## [2.24.3] — 2026-12-14
 
 ### Changed
