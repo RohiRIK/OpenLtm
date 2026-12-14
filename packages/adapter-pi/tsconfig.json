@@ -1,9 +1,9 @@
 {
   "extends": "../../tsconfig.json",
   "compilerOptions": {
-    "rootDir": ".",
+    "rootDir": "..",
     "outDir": "dist",
-    "typeRoots": ["./types", "../../node_modules/@types"]
+    "typeRoots": ["./types", "../../node_modules/@types", "../../node_modules"]
   },
   "include": ["src/**/*", "types/**/*"],
   "exclude": ["node_modules", "dist"]

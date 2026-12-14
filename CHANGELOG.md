@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.24.13] — 2026-12-15
+
+### Fixed
+- Pi restores context for the SDK's working directory, records compaction progress, and closes its memory bridge on runtime shutdown.
+
 ## [2.24.12] — 2026-12-15
 
 ### Fixed
