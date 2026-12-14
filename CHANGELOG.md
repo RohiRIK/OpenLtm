@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.24.3] — 2026-12-14
+
+### Changed
+- Updated the optional Honker Bun dependency to 0.4.2.
+
 ## [2.24.2] — 2026-11-29
 
 ### Fixed
