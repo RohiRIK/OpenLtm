@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.24.7] — 2026-12-14
+
+### Fixed
+- Aligned memory visibility and project filtering across the core and Hermes.
+
 ## [2.24.6] — 2026-12-14
 
 ### Changed

@@ -96,3 +96,15 @@ def test_vectors_from_another_model_or_dimension_are_not_compared(conn):
     assert _db.vector_search(conn, [0, 0, 1, 0], model="nomic-embed-text") == []
     assert [r["id"] for r in _db.vector_search(conn, [0, 0, 1, 0], model="text-embedding-004")] == [a]
     assert _db._find_semantic_duplicates(conn, 0.5) == []
+
+
+def test_recall_modes_keep_workspace_facts_scoped(conn):
+    field = _db.learn(conn, "Field route uses blue folders", project="FIELD-OPS")["id"]
+    office = _db.learn(conn, "Office route uses numbered boxes", project="office")["id"]
+    general = _db.learn(conn, "General route label uses stamps")["id"]
+    for mid in (field, office, general):
+        _db.store_embedding(conn, mid, blob(1, 0, 0, 0))
+
+    assert [r["id"] for r in _db.recall(conn, query="route", project=" Field-Ops ")] == [field]
+    assert [r["id"] for r in _db.vector_search(conn, [1, 0, 0, 0], global_only=True)] == [general]
+    assert [r["id"] for r in _db.hybrid_search(conn, "route", [1, 0, 0, 0], project="office")] == [office]

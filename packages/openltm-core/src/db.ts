@@ -358,7 +358,7 @@ function scrubNeighbour(mem: Memory): Memory {
   return out;
 }
 
-function getRelationsForMemory(db: Database, memoryId: number): MemoryWithRelations["relations"] {
+function getRelationsForMemory(db: Database, memoryId: number, includePrivate: boolean): MemoryWithRelations["relations"] {
   const outgoing = db.query<{ target_memory_id: number; relationship_type: string }, [number]>(
     `SELECT target_memory_id, relationship_type FROM memory_relations WHERE source_memory_id=?`
   ).all(memoryId);
@@ -369,20 +369,22 @@ function getRelationsForMemory(db: Database, memoryId: number): MemoryWithRelati
 
   const results: MemoryWithRelations["relations"] = [];
 
+  const visibility = includePrivate ? "" : ` AND ${notPrivateSql()}`;
+  const neighbour = db.query<Memory, [number]>(`SELECT * FROM memories WHERE id=?${visibility}`);
   for (const r of outgoing) {
-    const mem = db.query<Memory, [number]>(`SELECT * FROM memories WHERE id=?`).get(r.target_memory_id);
+    const mem = neighbour.get(r.target_memory_id);
     if (mem) results.push({ memory: scrubNeighbour(mem), relationship_type: r.relationship_type as RelationshipType, direction: "outgoing" });
   }
   for (const r of incoming) {
-    const mem = db.query<Memory, [number]>(`SELECT * FROM memories WHERE id=?`).get(r.source_memory_id);
+    const mem = neighbour.get(r.source_memory_id);
     if (mem) results.push({ memory: scrubNeighbour(mem), relationship_type: r.relationship_type as RelationshipType, direction: "incoming" });
   }
 
   return results;
 }
 
-function enrichMemory(db: Database, mem: Memory): MemoryWithRelations {
-  return { ...mem, stale: !!mem.stale_flagged_at, tags: getTagsForMemory(db, mem.id), relations: getRelationsForMemory(db, mem.id) };
+function enrichMemory(db: Database, mem: Memory, includePrivate = false): MemoryWithRelations {
+  return { ...mem, stale: !!mem.stale_flagged_at, tags: getTagsForMemory(db, mem.id), relations: getRelationsForMemory(db, mem.id, includePrivate) };
 }
 
 // --- Decay / relevance scoring ---
@@ -1110,6 +1112,7 @@ function recallSqlOrder(sortBy: RecallInput["sort_by"]): string {
  * If the embedding search is off, fails or times out, recall is FTS-only.
  */
 export async function recall(input: RecallInput = {}): Promise<MemoryWithRelations[]> {
+  if (input.project) input = { ...input, project: scopeName(input.project) || undefined };
   const db = getDb();
   const limit = input.limit ?? 10;
 
@@ -1160,6 +1163,11 @@ export async function recall(input: RecallInput = {}): Promise<MemoryWithRelatio
     filters.push("(created_at < ? OR last_recalled_at < ?)");
     filterParams.push(input.until, input.until);
   }
+  if (input.tags?.length) {
+    const tags = input.tags.map(t => t.trim().toLowerCase());
+    filters.push(`id IN (SELECT mt.memory_id FROM memory_tags mt JOIN tags t ON t.id = mt.tag_id WHERE t.name IN (${tags.map(() => "?").join(",")}))`);
+    filterParams.push(...tags);
+  }
   const filterSql = filters.join(" AND ");
 
   let ids: Set<number> | null = null;
@@ -1196,23 +1204,6 @@ export async function recall(input: RecallInput = {}): Promise<MemoryWithRelatio
       semantic.map((m) => ({ id: m.id, score: m.similarity })),
     ]);
     ids = new Set(relevance.keys());
-  }
-
-  if (input.tags && input.tags.length > 0) {
-    const tagIds = input.tags.map(t => {
-      const row = db.query<{ id: number }, [string]>(`SELECT id FROM tags WHERE name=?`).get(t.toLowerCase());
-      return row?.id;
-    }).filter((id): id is number => id !== undefined);
-
-    if (tagIds.length > 0) {
-      const placeholders = tagIds.map(() => "?").join(",");
-      const tagMemIds = db.query<{ memory_id: number }, number[]>(
-        `SELECT DISTINCT memory_id FROM memory_tags WHERE tag_id IN (${placeholders})`
-      ).all(...tagIds).map(r => r.memory_id);
-
-      const tagSet = new Set(tagMemIds);
-      ids = ids ? new Set([...ids].filter(id => tagSet.has(id))) : tagSet;
-    }
   }
 
   const conditions: string[] = [];
@@ -1264,7 +1255,7 @@ export async function recall(input: RecallInput = {}): Promise<MemoryWithRelatio
     const placeholders = kept.map(() => "?").join(",");
     db.run(`${RECORD_USAGE_SQL}(${placeholders})`, kept.map(m => m.id));
   }
-  let enriched = kept.map(m => enrichMemory(db, m));
+  let enriched = kept.map(m => enrichMemory(db, m, input.includePrivate === true));
   enriched = filterPrivateMemories(enriched, input.includePrivate === true);
   if (input.includeProvenance) {
     const provMap = listProvenanceBatch(db, enriched.map(m => m.id));
@@ -1314,13 +1305,13 @@ export function relate(input: {
  * Fetch a single active memory by id (for progressive MCP get-after-index).
  * Returns null when missing or not active.
  */
-export function getMemoryById(id: number): MemoryWithRelations | null {
+export function getMemoryById(id: number, includePrivateNeighbours = false): MemoryWithRelations | null {
   const db = getDb();
   const row = db.query<Memory, [number]>(
     `SELECT * FROM memories WHERE id=? AND status='active'`
   ).get(id);
   if (!row) return null;
-  return enrichMemory(db, row);
+  return enrichMemory(db, row, includePrivateNeighbours);
 }
 
 export function forget(input: { id: number; reason?: string; skipExport?: boolean; actor?: string; sessionId?: string }): void {
@@ -1388,14 +1379,14 @@ export function getContextMerge(project: string): { globals: Memory[]; scoped: M
                first_recalled_at, last_recalled_at, recall_count, superseded_by, superseded_at,
                workspace_id, agent_id, title`;
   const globals = sortByDecay(db.query<Memory, []>(
-    `SELECT ${SLIM} FROM memories WHERE importance >= 4 AND project_scope IS NULL AND status = 'active'`
+    `SELECT ${SLIM} FROM memories WHERE importance >= 4 AND project_scope IS NULL AND status = 'active' AND ${notPrivateSql()}`
   ).all());
 
   const scoped = sortByDecay(db.query<Memory, [string]>(
     // Ordered before LIMIT so the 15 are the strongest, not whichever rows come first.
-    `SELECT ${SLIM} FROM memories WHERE project_scope=? AND importance >= 3 AND status = 'active'
+    `SELECT ${SLIM} FROM memories WHERE project_scope=? AND importance >= 3 AND status = 'active' AND ${notPrivateSql()}
       ORDER BY decay_score DESC, importance DESC, id DESC LIMIT 15`
-  ).all(project));
+  ).all(scopeName(project)));
 
   // No last_used_at bump here: callers bump only what they actually show
   // (SessionStart after injectTopN, prefill, the explicit `context` fetch).

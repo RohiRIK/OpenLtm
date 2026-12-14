@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from ._db import _scope
+from ._db import _not_private_sql, _scope
 
 CATEGORIES = frozenset({"preference", "architecture", "gotcha", "pattern", "workflow", "constraint"})
 STATES = frozenset({"proposed", "approved", "rejected", "superseded", "expired"})
@@ -438,7 +438,7 @@ def strict_project_context(conn: sqlite3.Connection, *, project_scope: str, limi
     if not 1 <= limit <= 50:
         raise ProjectMemoryError("limit must be between 1 and 50")
     rows = conn.execute(
-        """SELECT r.id AS review_id, r.content, r.category, r.importance, r.source_refs_json,
+        f"""SELECT r.id AS review_id, r.content, r.category, r.importance, r.source_refs_json,
                   r.created_at, r.memory_id
            FROM project_memory_reviews r
            JOIN memories m ON m.id = r.memory_id
@@ -447,6 +447,7 @@ def strict_project_context(conn: sqlite3.Connection, *, project_scope: str, limi
              AND (r.expires_at IS NULL OR r.expires_at > ?)
              AND m.status = 'active'
              AND m.project_scope = ?
+             AND {_not_private_sql()}
            ORDER BY r.importance DESC, r.created_at DESC, r.id DESC
            LIMIT ?""",
         (project, _utc_now(), project, limit),
