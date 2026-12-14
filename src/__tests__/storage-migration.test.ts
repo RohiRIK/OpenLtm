@@ -8,14 +8,14 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { Database } from "bun:sqlite";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import {
   resolveProject, registerPath, getProjectsDir, getRegistryPath,
   PROJECTS_DIR, REGISTRY_PATH, CLAUDE_TRANSCRIPTS_DIR,
 } from "../../hooks/lib/resolveProject.js";
-import { getConfigPath, migrateLegacyContextFiles, migrateLegacyRegistry } from "@rohirik/openltm-core";
+import { getConfigPath, loadExtensions, migrateLegacyContextFiles, migrateLegacyRegistry } from "@rohirik/openltm-core";
 import { readConfigSync } from "../config.js";
 import { getDbPath } from "../paths.js";
 
@@ -272,5 +272,101 @@ describe("config.json read order", () => {
     process.env.LTM_CONFIG_PATH = join(root, "cfg.json");
     writeJson(join(root, "cfg.json"), { ltm: { dbPath: "/srv/ltm/custom.db" } });
     expect(getDbPath()).toBe("/srv/ltm/custom.db");
+  });
+});
+
+describe("legacy marketplace database transfer", () => {
+  function legacyPath(): string {
+    delete process.env.LTM_DB_PATH;
+    const dir = join(home, ".claude", "memory");
+    mkdirSync(dir, { recursive: true });
+    return join(dir, "openltm.db");
+  }
+
+  it("preserves committed WAL-only rows and source bytes", () => {
+    const source = legacyPath();
+    const writer = new Database(source);
+    try {
+      writer.exec("CREATE TABLE fixture (name TEXT); PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;");
+      writer.exec("PRAGMA wal_checkpoint(TRUNCATE);");
+      chmodSync(source, 0o640);
+      const original = readFileSync(source);
+      writer.run("INSERT INTO fixture VALUES ('blue table')");
+      expect(readFileSync(source)).toEqual(original); // commit remains in WAL
+      const wal = readFileSync(source + "-wal");
+
+      const target = getDbPath();
+      expect(target).toBe(join(data, "openltm.db"));
+      const reader = new Database(target, { readonly: true, create: false });
+      try { expect(reader.query("SELECT name FROM fixture").all()).toEqual([{ name: "blue table" }]); }
+      finally { reader.close(); }
+      expect(statSync(target).mode & 0o777).toBe(0o640);
+      expect(readFileSync(source)).toEqual(original);
+      expect(readFileSync(source + "-wal")).toEqual(wal);
+      expect(readdirSync(data)).toEqual(["openltm.db"]);
+    } finally {
+      writer.close();
+    }
+  });
+
+  it("transfers a vec0 table without loading vector support in the snapshot process", () => {
+    const source = legacyPath();
+    const writer = new Database(source);
+    try {
+      // Not every platform ships an extension-enabled SQLite build.
+      // Mirrors the feature's own fallback; this test exercises vec0 when installed.
+      if (!loadExtensions(writer, { honker: false }).vec) {
+        console.warn("Skipping vec0 transfer fixture: native sqlite-vec unavailable on this runner");
+        return;
+      }
+      writer.exec("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; CREATE VIRTUAL TABLE vector_fixture USING vec0(values_vec float[2]);");
+      writer.run("INSERT INTO vector_fixture (rowid, values_vec) VALUES (?, ?)", [1, JSON.stringify([1.5, 2])]);
+      const original = readFileSync(source);
+      const wal = readFileSync(source + "-wal");
+      for (const disableVec of [false, true]) {
+        const destination = join(root, disableVec ? "vectors-disabled" : "vectors-default");
+        const env: NodeJS.ProcessEnv = { ...process.env, CLAUDE_PLUGIN_DATA: destination };
+        delete env.LTM_DISABLE_VEC;
+        if (disableVec) env.LTM_DISABLE_VEC = "1";
+        const sourceModule = join(import.meta.dir, "..", "paths.ts");
+        const run = Bun.spawnSync([process.execPath, "-e", "import {getDbPath} from " + JSON.stringify(sourceModule) + "; console.log(getDbPath());"], { env });
+        expect(run.stderr.toString()).toBe("");
+        expect(run.exitCode).toBe(0);
+        const target = join(destination, "openltm.db");
+        expect(run.stdout.toString().trim()).toBe(target);
+        const reader = new Database(target, { readonly: true, create: false });
+        try {
+          expect(loadExtensions(reader, { honker: false }).vec).toBe(true);
+          expect(reader.query("SELECT rowid, vec_to_json(values_vec) AS vector FROM vector_fixture").all())
+            .toEqual([{ rowid: 1, vector: "[1.500000,2.000000]" }]);
+        } finally { reader.close(); }
+      }
+      expect(readFileSync(source)).toEqual(original);
+      expect(readFileSync(source + "-wal")).toEqual(wal);
+    } finally { writer.close(); }
+  });
+
+  it("does not replace an existing destination or read a corrupt old source", () => {
+    writeFileSync(legacyPath(), "unreadable as SQLite");
+    mkdirSync(data, { recursive: true });
+    const target = join(data, "openltm.db");
+    writeFileSync(target, "existing destination");
+    expect(getDbPath()).toBe(target);
+    expect(readFileSync(target, "utf8")).toBe("existing destination");
+  });
+
+  it("fails closed and removes its staging directory if SQLite cannot snapshot", () => {
+    const source = legacyPath();
+    writeFileSync(source, "unreadable as SQLite");
+    expect(() => getDbPath()).toThrow();
+    expect(readFileSync(source, "utf8")).toBe("unreadable as SQLite");
+    expect(existsSync(join(data, "openltm.db"))).toBe(false);
+    expect(readdirSync(data)).toEqual([]);
+  });
+
+  it("preserves the no-migration test seam", () => {
+    writeFileSync(legacyPath(), "unreadable as SQLite");
+    expect(getDbPath({ skipAutoMigrate: true })).toBe(join(data, "openltm.db"));
+    expect(existsSync(data)).toBe(false);
   });
 });

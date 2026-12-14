@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.24.10] — 2026-12-14
+
+### Fixed
+- Legacy Claude marketplace migrations now transfer a complete SQLite snapshot, including committed WAL data, without overwriting another installation’s database.
+
 ## [2.24.9] — 2026-12-14
 
 ### Fixed
