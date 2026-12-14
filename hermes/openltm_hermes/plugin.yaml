@@ -1,4 +1,4 @@
 name: openltm
-version: "2.24.11"
+version: "2.24.12"
 description: "OpenLTM — Long-term memory with FTS5 full-text search, vector embeddings, graph relationships, and importance-weighted decay. Local SQLite, zero dependencies."
 pip_dependencies: []

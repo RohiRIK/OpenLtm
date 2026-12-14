@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.24.12] — 2026-12-15
+
+### Fixed
+- Honor embedding environment configuration on fresh installations and when the config file is empty or unreadable.
+
 ## [2.24.11] — 2026-12-14
 
 ### Fixed

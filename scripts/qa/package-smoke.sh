@@ -12,7 +12,6 @@ export LTM_DB_PATH="$sandbox/data/memory.db" LTM_DATA_DIR="$sandbox/data" LTM_CO
 export LTM_EMBED_PROVIDER=disabled LTM_LLM_PROVIDER=disabled
 version=$(bun -e 'console.log(JSON.parse(await Bun.file(process.argv[1]).text()).version)' "$root/package.json")
 mkdir -p "$HOME" "$sandbox/app" "$LTM_DATA_DIR"
-printf '%s\n' '{"embeddings":{"provider":"disabled"}}' > "$LTM_CONFIG_PATH"
 (
   cd "$root/packages/openltm-core"
   npm pack --pack-destination "$sandbox" --ignore-scripts --silent
@@ -24,6 +23,10 @@ printf '%s\n' '{"name":"openltm-package-smoke","private":true,"dependencies":{"@
 bun install --production
 ltm=./node_modules/.bin/ltm
 test "$("$ltm" --version)" = "$version"
+
+# No config file exists on a fresh install: the installed loader must still
+# honor the environment preference, not silently report the default provider.
+bun -e 'import { loadConfig } from "@rohirik/openltm-core"; if ((await loadConfig()).embeddings.provider !== "disabled") throw new Error("Packaged config ignored LTM_EMBED_PROVIDER");'
 
 export SMOKE_TEXT='Artifact smoke: the inventory checklist lives in a cobalt binder.'
 "$ltm" memory learn "$SMOKE_TEXT" --category pattern --project package-smoke --json
