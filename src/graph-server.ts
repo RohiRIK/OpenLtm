@@ -34,6 +34,7 @@ import {
 } from "./serverGuard.js";
 import { getConfigPath, applyConnectionPragmas } from "@rohirik/openltm-core";
 import type { Cluster } from "./graph-app/lib/types.js";
+import { version as appVersion } from "../package.json";
 
 const CLAUDE_DIR = join(homedir(), ".claude");
 
@@ -874,6 +875,15 @@ Bun.serve({
       return Response.json(getGraphData(includeHidden));
     }
     if (p === "/api/stats")            return Response.json(getStats());
+    if (p === "/api/about" && req.method === "GET") {
+      const schema = queryOne<{ version: number | null }>("SELECT MAX(version) AS version FROM _schema_version");
+      const latest = queryOne<{ at: string }>(`
+        SELECT strftime('%Y-%m-%dT%H:%M:%fZ', last_recalled_at) AS at FROM memories
+        WHERE julianday(last_recalled_at) IS NOT NULL
+        ORDER BY julianday(last_recalled_at) DESC LIMIT 1
+      `);
+      return Response.json({ version: appVersion, schemaVersion: schema?.version ?? null, lastRecall: latest?.at ?? null });
+    }
     if (p === "/api/capabilities") {
       const caps = getCapabilities();
       return Response.json({ vec: caps.vec, honker: caps.honker, live: ltmListener.running });

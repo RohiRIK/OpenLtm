@@ -1,5 +1,7 @@
 # Codex hook fix and 2.22.2 release
 
+> Historical work log for 2.22.2, not the current project backlog.
+
 - [x] Reproduce Codex rejecting Bun dependency symlinks during plugin fingerprinting.
 - [x] Move Codex dependency execution into a versioned runtime under plugin data.
 - [x] Cover concurrent bootstrap, dependency resolution, aliases and Claude wiring isolation.

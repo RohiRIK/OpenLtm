@@ -7,7 +7,7 @@
 **Give your coding agent a memory it can carry into the next session.**
 OpenLTM saves project decisions, conventions and gotchas in a local SQLite file. Recall them by keyword without a model, or add embeddings for search by meaning.
 
-[![Version](https://img.shields.io/badge/version-2.24.8-blue?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.24.9-blue?style=flat-square)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
 [![npm](https://img.shields.io/npm/v/@rohirik/openltm-core?style=flat-square&logo=npm&label=npm)](https://www.npmjs.com/package/@rohirik/openltm-core)
 [![MCP](https://img.shields.io/badge/MCP-server-8B5CF6?style=flat-square)](https://modelcontextprotocol.io)

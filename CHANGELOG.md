@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.24.9] — 2026-12-14
+
+### Fixed
+- Graph Settings shows running build and database information and links to the published changelog.
+
+### Changed
+- Updated Hermes publishing/test documentation and marked old work logs as historical.
+
 ## [2.24.8] — 2026-12-14
 
 ### Fixed

@@ -6,10 +6,10 @@ request with, against [`NousResearch/hermes-agent`](https://github.com/NousResea
 
 **Status: listed.** Merged on 2026-10-02 as
 [`plugin-catalog/openltm.yaml`](https://github.com/NousResearch/hermes-agent/blob/main/plugin-catalog/openltm.yaml),
-pinned to **v2.16.2** at sha `687934564e68878ff9646a57aa72f6d3fc4f5fc8`
+initially pinned to **v2.16.2** at sha `687934564e68878ff9646a57aa72f6d3fc4f5fc8`
 ([PR #132746](https://github.com/NousResearch/hermes-agent/pull/132746)). Catalog page:
 <https://hermes-agent.nousresearch.com/docs/plugins/openltm>.
-Each later release needs a re-pin PR — see [Updating the pin later](#updating-the-pin-later).
+Check the upstream YAML for the current pin; it can differ from this repo and npm. Each later release needs a re-pin PR — see [Updating the pin later](#updating-the-pin-later).
 
 ## How the catalog works
 
@@ -21,9 +21,7 @@ Each later release needs a re-pin PR — see [Updating the pin later](#updating-
   pushing new code does not change what the catalog installs. Bumping the pin is
   a separate reviewed PR.
 
-Because the pin is a commit and this file lives in the repo it describes, the
-pinned `sha` always trails the commit that carries the entry by one commit. That
-is expected — re-run `bun run catalog:sync` after merging to re-pin.
+The pin is the exact release commit, not the commit that edits this catalog file. It can lag by multiple commits or releases. Re-run `bun run catalog:sync vX.Y.Z` for the release you intend to submit.
 
 ## Submitting (done — kept for re-pin PRs)
 
