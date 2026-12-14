@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.24.8] — 2026-12-14
+
+### Fixed
+- OpenCode setup preserves existing configuration and no longer deploys unrelated customization.
+- Capsule previews are read-only, and replaying the same capsule does not duplicate keyless records.
+
 ## [2.24.7] — 2026-12-14
 
 ### Fixed

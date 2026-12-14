@@ -33,6 +33,8 @@ const IMPORT_HELP = [
   "  Verifies the checksum, then stores the capsule through learn (secrets",
   "  scrubbed, duplicates reinforced). Imported claims are marked",
   "  external-source unless --keep-origin. Never replaces the project's goal.",
+  "  --dry-run validates the capsule and counts its items without opening the",
+  "  destination database; counts do not predict which items already exist.",
   "",
 ].join("\n");
 
@@ -98,14 +100,17 @@ export async function runImportCommand(argv: string[]): Promise<CapsuleCommandRe
   } catch (err) {
     return { exitCode: 1, output: `  ltm import: ${(err as Error).message}` };
   }
-  const { waitForInit } = await import("../shared-db.js");
-  await waitForInit();
-  const r = await importCapsule(payload, { project: option(argv, "--project"), keepOrigin: argv.includes("--keep-origin"), dryRun: argv.includes("--dry-run") });
+  const dryRun = argv.includes("--dry-run");
+  if (!dryRun) {
+    const { waitForInit } = await import("../shared-db.js");
+    await waitForInit();
+  }
+  const r = await importCapsule(payload, { project: option(argv, "--project"), keepOrigin: argv.includes("--keep-origin"), dryRun });
   const lines = [
     `  ${r.dryRun ? "Would import" : "Imported"} into project ${r.project}:`,
-    `    memories: ${r.memories.created} new${r.dryRun ? "" : `, ${r.memories.reinforced} already known (reinforced)`}`,
+    r.dryRun ? `    memories: ${r.memories.created} in capsule (destination not opened)` : `    memories: ${r.memories.created} new, ${r.memories.reinforced} already known (reinforced)`,
     `    relations: ${r.relations}, context items: ${r.context}`,
-    `    collections: ${r.collections.created} new${r.collections.existing ? `, ${r.collections.existing} existing` : ""}, records: ${r.records}`,
+    `    collections: ${r.collections.created} new${r.collections.existing ? `, ${r.collections.existing} existing` : ""}, records: ${r.records}${r.recordsSkipped ? `, ${r.recordsSkipped} already imported (skipped)` : ""}`,
     ...r.errors.map((e) => `    error: ${e}`),
   ];
   return { exitCode: r.errors.length === 0 ? 0 : 1, output: lines.join("\n") };

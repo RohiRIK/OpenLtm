@@ -134,7 +134,7 @@ export async function runInstallCli(opts: CliRunOpts): Promise<CliRunResult> {
     results.push(r);
     if (s) {
       if (r.status === "installed") {
-        s.stop(`${target.label}: installed${dryRun ? " (dry-run)" : ""}`);
+        s.stop(target.id === "opencode" ? `${target.label}: ${r.detail}` : `${target.label}: installed${dryRun ? " (dry-run)" : ""}`);
       } else if (r.status === "skipped") {
         s.stop(`${target.label}: already configured (skipped)`);
       } else {
