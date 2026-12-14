@@ -39,6 +39,10 @@ jobs:
       - name: Test
         run: bun run test
 
+      - name: Release source guard
+        if: matrix.os == 'ubuntu-latest'
+        run: bash scripts/test-release-source.sh
+
       - name: QA smoke
         if: matrix.os == 'ubuntu-latest'
         run: bun run qa:smoke

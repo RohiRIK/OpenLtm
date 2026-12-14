@@ -15,6 +15,16 @@ project's own documentation.
 
 ---
 
+## Release channels
+
+- `dev`: integration and CI. Test changes in a separate checkout or with an isolated home and database, not against an installed production store.
+- `main`: release-ready code. Merging to `main` does not publish.
+- `vMAJOR.MINOR.PATCH`: a stable release tag must match the manifest and point to a commit on `main` before GitHub Release, npm, or ClawHub publishing can run.
+
+Promote a verified set of changes in a single `dev` → `main` pull request; use a merge commit to preserve branch ancestry. Routine Dependabot version updates target `dev` once that configuration is on the default branch. Dependabot security updates still target the default branch; bring production-only fixes back into `dev`.
+
+Restrict who can create stable tags and prevent tag updates and deletions in GitHub. Workflow guards apply only to Git revisions containing them.
+
 ## 1. npm — live, automatic
 
 `@rohirik/openltm-core`, `@rohirik/opencode-ltm`, `@rohirik/pi-ltm`, and
