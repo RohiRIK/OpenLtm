@@ -41,7 +41,8 @@ The project is a Bun workspace. The storage engine lives in `packages/openltm-co
 | `bun run check:monthly` | Run the monthly maintenance sweep: tests, typecheck, version sync, bun audit, and optional local scanners (`--json` for a machine-readable summary) |
 | `bun run bump` | Bump the version across every required file |
 | `bun run qa:smoke` | End-to-end smoke: the MCP server over stdio, every hook as a subprocess, default-database continuity, the semantic path against a stub embeddings server, the built adapters under Node/Bun, and the graph server's network guards |
-| `bun run qa:ui` | The graph UI in Chromium via Playwright, against a seeded sandbox DB (set `PLAYWRIGHT_CHROMIUM` if the bundled browser is missing) |
+| `bun run qa:ui` | Verify a production Graph build in Chromium against a seeded, disposable database (build Graph first) |
+| `bash scripts/qa/package-smoke.sh` | Pack the core, install it outside this repository, and verify the installed CLI without publishing |
 | `bun run test:e2e` | The graph-app Playwright suite on its own |
 | `bun run scripts/qa/prompt-recall-eval.ts` | Prompt-recall precision/recall on the labelled corpus |
 | `bun scripts/mcp-probe.ts` | Start the plugin's MCP server the way Claude Code does and report why it would fail to connect |
@@ -76,7 +77,14 @@ bun run typecheck
 
 Tests never touch your real `~/.claude`: a `bunfig.toml` preload refuses to run unless `HOME` is a temp dir. For a single file use `bun run test:isolated <path>` or `HOME=$(mktemp -d) bun test <path>`.
 
-Both must pass before a PR is reviewable. For changes to hooks, the MCP server, adapters or the graph app, also run `bun run qa:smoke` and `bun run qa:ui`; they exercise the real processes, not mocks. E2E tests for the graph app live under `graph-app/` and run with `bun run test:e2e`.
+Both must pass before a PR is reviewable. For changes to hooks, the MCP server, adapters or the graph app, also run `bun run qa:smoke` and `bun run qa:ui`; they exercise the real processes, not mocks. CI runs both the packaged-core smoke and the production Graph browser suite in the Linux check. To run the same Graph suite locally, use Node 24 and free ports 7331/7332:
+
+```bash
+(cd graph-app && bun install --frozen-lockfile && PLAYWRIGHT_BROWSERS_PATH=0 ./node_modules/.bin/playwright install chromium && NEXT_TELEMETRY_DISABLED=1 bun run build)
+bun run qa:ui
+```
+
+Set `PLAYWRIGHT_CHROMIUM` to the path to an existing browser if needed. For iterating on the dev server, the Playwright specs remain available via `bun run test:e2e`.
 
 ---
 

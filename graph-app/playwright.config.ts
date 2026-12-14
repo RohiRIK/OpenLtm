@@ -1,5 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const productionSmoke = process.env.LTM_GRAPH_SMOKE === "1";
+
 export default defineConfig({
   testDir: "./e2e",
   testMatch: /.*\.pw\.ts$/,
@@ -21,9 +23,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "bun run dev",
+    command: productionSmoke ? "bun run start" : "bun run dev",
     url: "http://localhost:7332",
-    reuseExistingServer: true,
+    reuseExistingServer: !productionSmoke,
     timeout: 120000,
   },
 });

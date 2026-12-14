@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.24.6] — 2026-12-14
+
+### Changed
+- CI now installs and tests the packed core CLI and runs the production Graph build in Chromium.
+
 ## [2.24.5] — 2026-12-14
 
 ### Changed

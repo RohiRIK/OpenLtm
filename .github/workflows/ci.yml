@@ -47,6 +47,38 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: bun run qa:smoke
 
+      # Keep these in the required Linux check so promotion cannot skip them.
+      - name: Install Node for Graph and Playwright
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Check installed core package
+        if: matrix.os == 'ubuntu-latest'
+        run: bash scripts/qa/package-smoke.sh
+
+      - name: Install Graph dependencies and Chromium
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: graph-app
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: "0"
+        run: |
+          bun install --frozen-lockfile
+          ./node_modules/.bin/playwright install --with-deps chromium
+
+      - name: Build Graph for production
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: graph-app
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: bun run build
+
+      - name: Graph browser smoke
+        if: matrix.os == 'ubuntu-latest'
+        run: bun run qa:ui
+
   hermes:
     name: Hermes plugin (pytest)
     runs-on: ubuntu-latest
