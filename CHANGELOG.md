@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.24.11] — 2026-12-14
+
+### Fixed
+- Run the required Graph browser check on Ubuntu 24.04, which supports the locked Playwright version.
+- Make the Hermes prefetch redaction regression independent of the checkout's project name.
+
 ## [2.24.10] — 2026-12-14
 
 ### Fixed

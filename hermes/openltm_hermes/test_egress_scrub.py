@@ -60,8 +60,13 @@ def test_learn_fails_closed_when_scrubber_errors(provider, monkeypatch):
     assert provider._conn.execute("SELECT COUNT(*) FROM memories").fetchone()[0] == 0
 
 
-def test_prefetch_scrubs_legacy_raw_rows(provider):
-    res = _db.learn(provider._conn, "legacy placeholder about deploy keys", category="pattern")
+def test_prefetch_scrubs_legacy_raw_rows(provider, monkeypatch):
+    # Exercise an in-scope row regardless of the checkout's discovered project name.
+    monkeypatch.setattr(provider, "_project_scope", "egress-fixture")
+    res = _db.learn(
+        provider._conn, "legacy placeholder about deploy keys", category="pattern",
+        project="egress-fixture",
+    )
     # Simulate a row written before write-time scrubbing existed.
     provider._conn.execute(
         "UPDATE memories SET content = ?, title = ? WHERE id = ?",
