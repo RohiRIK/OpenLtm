@@ -6,6 +6,7 @@
  */
 import { existsSync, readFileSync } from "fs";
 import { getConfigPath, getDbPath } from "./paths.js";
+import { explicitEmbedProvider } from "./providers/embeddingProvider.js";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -88,7 +89,7 @@ function validateConfig(raw: Record<string, unknown>): { valid: boolean; errors:
   const errors: string[] = [];
   if (raw && typeof raw === "object") {
     const ltm = raw["ltm"] as Record<string, unknown> | undefined;
-    if (ltm) {
+    if (ltm && typeof ltm === "object") {
       if ("decayEnabled" in ltm && typeof ltm["decayEnabled"] !== "boolean") errors.push("ltm.decayEnabled: must be boolean");
       if ("injectTopN" in ltm && typeof ltm["injectTopN"] !== "number") errors.push("ltm.injectTopN: must be number");
       if ("autoRecall" in ltm && typeof ltm["autoRecall"] !== "boolean") errors.push("ltm.autoRecall: must be boolean");
@@ -110,11 +111,15 @@ export function readConfigSync(): Partial<Config> {
 
 export async function loadConfig(): Promise<Config> {
   const configPath = getConfigPath();
-  if (!existsSync(configPath)) return { ...DEFAULTS, embeddings: { ...DEFAULT_EMBEDDINGS } };
-
-  let raw: Record<string, unknown>;
-  try { raw = JSON.parse(await Bun.file(configPath).text()) as Record<string, unknown>; }
-  catch { return { ...DEFAULTS, embeddings: { ...DEFAULT_EMBEDDINGS } }; }
+  // A missing or unreadable file means there are no file overrides. Apply
+  // environment overrides such as disabled the same way on a fresh install.
+  let raw: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = JSON.parse(await Bun.file(configPath).text());
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) raw = parsed as Record<string, unknown>;
+  } catch {
+    // Leave file overrides empty.
+  }
 
   const { valid, errors } = validateConfig(raw);
   if (!valid) process.stderr.write(`[config] Validation: ${errors.join(", ")}\n`);
@@ -125,10 +130,7 @@ export async function loadConfig(): Promise<Config> {
   const emb = (raw["embeddings"] ?? {}) as Partial<EmbeddingsConfig>;
 
   // Resolve apiKey from env when not set in config
-  const envProvider = process.env["LTM_EMBED_PROVIDER"]?.trim().toLowerCase();
-  const provider = (envProvider === "llamacpp" || envProvider === "gemini" || envProvider === "openai" || envProvider === "ollama" || envProvider === "disabled")
-    ? envProvider
-    : (emb.provider ?? DEFAULT_EMBEDDINGS.provider);
+  const provider = explicitEmbedProvider() ?? emb.provider ?? DEFAULT_EMBEDDINGS.provider;
 
   const resolvedApiKey = emb.apiKey
     ?? (provider === "gemini" ? process.env["GEMINI_API_KEY"] : undefined)

@@ -1,7 +1,7 @@
 # MCP stdio server image for Glama / container hosts.
 # Pin matches the Bun 1.4.4 release used in this environment; the repo does not
 # set packageManager or engines, and CI installs setup-bun@latest.
-FROM oven/bun:1.4.4
+FROM oven/bun:1.4.5
 
 WORKDIR /app
 

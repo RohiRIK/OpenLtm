@@ -4,54 +4,42 @@ import { useEffect, useState } from "react";
 import { MessageCircle, FileText, Heart, ExternalLink } from "lucide-react";
 import { api } from "@/lib/api";
 
-interface AboutData {
-  version: string;
-  schemaVersion: number;
-  lastRecall: string | null;
-  license: string;
-  feedbackUrl: string;
-  changelogHref: string;
-}
+type AboutData = Awaited<ReturnType<typeof api.about>>;
 
 export default function AboutSection() {
   const [data, setData] = useState<AboutData | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
 
   useEffect(() => {
     let alive = true;
-    api.capabilities()
-      .then(() => {
-        if (!alive) return;
-        setData({
-          version: "2.7.0",
-          schemaVersion: 4,
-          lastRecall: null,
-          license: "MIT — © RohiRIK",
-          feedbackUrl: "https://github.com/RohiRIK/OpenLtm/issues",
-          changelogHref: "/api/changelog",
-        });
-      })
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
+    api.about().then(
+      (value) => { if (alive) setData(value); },
+      () => { if (alive) setUnavailable(true); },
+    );
+    return () => { alive = false; };
   }, []);
+
+  const fallback = unavailable ? "Unavailable" : "Loading…";
+  const lastRecall = data?.lastRecall
+    ? (Number.isNaN(Date.parse(data.lastRecall)) ? data.lastRecall : new Date(data.lastRecall).toLocaleString())
+    : data ? "Not recorded" : fallback;
 
   return (
     <div className="space-y-4">
       <section className="rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] p-5">
         <h2 className="text-sm font-semibold text-[var(--text-primary)] mb-3">Build info</h2>
         <dl className="grid grid-cols-2 gap-3 text-xs">
-          <Row label="Version" value={data?.version ?? "—"} mono />
-          <Row label="DB schema" value={data ? `v${data.schemaVersion}` : "—"} mono />
-          <Row label="License" value={data?.license ?? "—"} />
-          <Row label="Last recall" value={data?.lastRecall ?? "never"} mono />
+          <Row label="Version" value={data?.version ?? fallback} mono />
+          <Row label="DB schema" value={data?.schemaVersion != null ? `v${data.schemaVersion}` : data ? "Unavailable" : fallback} mono />
+          <Row label="License" value="MIT" />
+          <Row label="Last recall" value={lastRecall} mono />
         </dl>
       </section>
 
       <section className="rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] p-5 space-y-2">
         <h2 className="text-sm font-semibold text-[var(--text-primary)]">Resources</h2>
         <a
-          href={data?.feedbackUrl ?? "#"}
+          href="https://github.com/RohiRIK/OpenLtm/issues"
           target="_blank"
           rel="noopener noreferrer"
           className="flex items-center gap-2 text-xs text-[var(--accent-blue)] hover:underline"
@@ -60,7 +48,7 @@ export default function AboutSection() {
           <ExternalLink className="w-3 h-3" />
         </a>
         <a
-          href="/CHANGELOG.md"
+          href="https://github.com/RohiRIK/OpenLtm/blob/main/CHANGELOG.md"
           target="_blank"
           rel="noopener noreferrer"
           className="flex items-center gap-2 text-xs text-[var(--accent-blue)] hover:underline"

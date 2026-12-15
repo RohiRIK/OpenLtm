@@ -1,13 +1,13 @@
 <div align="center">
 
-<img src="assets/openltm-banner.jpeg" alt="OpenLTM: local long-term memory MCP server and plugin for AI coding agents such as Claude Code, OpenCode, Pi, OpenClaw and Hermes" width="820" />
+<img src="assets/openltm-readme.svg" alt="OpenLTM: one local SQLite memory store connects decisions across coding sessions" width="820" />
 
 # OpenLTM: long-term memory for AI coding agents
 
-**Persistent, local-first memory for Claude Code, OpenCode, Pi, OpenClaw and Hermes.**
-Your agent remembers decisions, conventions and gotchas across sessions, in one SQLite file on your disk.
+**Give your coding agent a memory it can carry into the next session.**
+OpenLTM saves project decisions, conventions and gotchas in a local SQLite file. Recall them by keyword without a model, or add embeddings for search by meaning.
 
-[![Version](https://img.shields.io/badge/version-2.24.2-blue?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.24.18-blue?style=flat-square)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
 [![npm](https://img.shields.io/npm/v/@rohirik/openltm-core?style=flat-square&logo=npm&label=npm)](https://www.npmjs.com/package/@rohirik/openltm-core)
 [![MCP](https://img.shields.io/badge/MCP-server-8B5CF6?style=flat-square)](https://modelcontextprotocol.io)
@@ -23,22 +23,34 @@ Your agent remembers decisions, conventions and gotchas across sessions, in one 
 
 ## Why OpenLTM
 
-You explained your auth layer once. Why does your agent ask again tomorrow?
+You told one agent why a service uses a read-only token. In the next session, another agent can recall that decision instead of asking you to explain it again. OpenLTM stores the decision locally and can use a file reference to flag it for review when the code changes.
 
-AI coding agents forget everything when a session ends or the context window compacts. OpenLTM gives them a **long-term memory**: hooks capture what was learned, and the next session starts with the relevant memories already in context. No cloud account, no telemetry, no Docker stack.
+- **Learn:** save a decision, convention or gotcha worth keeping.
+- **Recall:** retrieve relevant memories through MCP or the CLI. Full-text search works without an embedding provider.
+- **Review:** use the Graph explorer to inspect memories, relationships and proposed updates.
 
-- **Automatic.** Session hooks save and inject memories; you don't have to remember to remember.
-- **Search by meaning.** Hybrid recall: SQLite FTS5 full-text search plus vector embeddings, fused with Reciprocal Rank Fusion.
-- **Local and private.** One SQLite database you own. Embeddings run on a local [llama.cpp](https://github.com/ggerganov/llama.cpp) server by default.
-- **One memory, every agent.** Claude Code, OpenCode, Pi, OpenClaw and Hermes share the same database, so a gotcha learned in one is there in the others.
-- **Memories age.** Decay, supersede and a janitor keep the store small and current instead of hoarding transcripts.
+Agents can share the same database when they point at the same SQLite file. Hook behavior varies by host; see [Installation](docs/01-installation.md) and [Security and privacy](docs/17-security.md).
 
 ## Quick start
+
+**Try it from the terminal** with Bun. This example uses a fresh database so it won't touch an existing OpenLTM store:
+
+```bash
+(
+DEMO="$(mktemp -d)"
+export LTM_DB_PATH="$DEMO/openltm.db" LTM_DATA_DIR="$DEMO"
+export LTM_CONFIG_PATH="$DEMO/config.json" LTM_EMBED_PROVIDER=disabled
+printf '{}\n' > "$LTM_CONFIG_PATH"
+bunx @rohirik/openltm-core memory learn --text "Nightly inventory uses the blue manifest" --project demo
+bunx @rohirik/openltm-core memory recall --query "blue manifest" --project demo
+)
+```
 
 **Claude Code** (2.1.275 or later):
 
 ```bash
-claude plugin install openltm --marketplace RohiRIK/OpenLtm
+claude plugin marketplace add RohiRIK/OpenLtm
+claude plugin install openltm@OpenLtm
 ```
 
 Restart Claude Code. The hooks wire themselves and the database is created on first run. Then, in a session:
@@ -63,7 +75,7 @@ Other agents, `bunx` and git-clone installs: [Installation](docs/01-installation
 
 | Agent | Install |
 |---|---|
-| Claude Code | `claude plugin install openltm --marketplace RohiRIK/OpenLtm` |
+| Claude Code | Add the marketplace, then run `claude plugin install openltm@OpenLtm` (see above). |
 | OpenCode | `bunx @rohirik/openltm-core --opencode` |
 | Pi | `bunx @rohirik/openltm-core --pi` |
 | OpenClaw | `openclaw plugins install clawhub:@rohirik/openclaw-ltm --accept-capabilities` |
@@ -85,7 +97,7 @@ Where each package is published (npm, ClawHub, Pi catalog, Hermes catalog): [Dis
 | **Decay and janitor** | Memories fade by importance and confidence; the janitor archives, promotes and suggests duplicates (never auto-merges). [Janitor](docs/13-janitor.md) |
 | **Collections** | Typed records the agent defines (hosts, releases, endpoints) next to prose memories. [Collections](docs/16-collections.md) |
 | **Hive mode** | Opt-in shared memory between agents with per-agent `read`/`write` grants, closed by default. [Hive mode](docs/18-hive-mode.md) |
-| **Privacy** | `private` memories stay local, secrets are scrubbed on learn, PII is masked before text reaches a model. [Security](docs/17-security.md) |
+| **Privacy controls** | The database is local. Optional cloud providers change what leaves your machine. [Security and privacy](docs/17-security.md) explains the controls and their limits. |
 | **Integrity and portability** | `ltm doctor` checks and repairs the database; `ltm export` / `import` move a project as one checksummed, optionally encrypted capsule. |
 | **Graph explorer** | A browser view of memories and their relations, with janitor controls. |
 

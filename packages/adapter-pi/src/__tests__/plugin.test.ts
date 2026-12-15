@@ -10,7 +10,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 
 type Tool = { name: string; execute: (id: string, params: Record<string, unknown>) => Promise<{ content: Array<{ text: string }> }> };
-type Handler = (event: unknown) => Promise<unknown> | unknown;
+type Handler = (event: unknown, ctx?: { cwd: string }) => Promise<unknown> | unknown;
 
 function createStubPi() {
   const tools = new Map<string, Tool>();
@@ -51,24 +51,26 @@ describe("Pi extension (real entry point over the MCP bridge)", () => {
     await until(() => pi.tools.has("learn") && pi.tools.has("context_add"));
   }, 30_000);
 
-  afterAll(() => {
+  afterAll(async () => {
+    await pi.handlers.get("session_shutdown")?.({ reason: "quit" });
     for (const [k, v] of Object.entries(saved)) v === undefined ? delete process.env[k] : (process.env[k] = v);
     rmSync(root, { recursive: true, force: true });
   });
 
-  it("registers every MCP tool and hooks before_agent_start + session_compact", () => {
+  it("registers every MCP tool and lifecycle hook", () => {
     for (const name of ["recall", "get", "learn", "context", "context_items", "context_add", "proposals", "collection", "record"]) {
       expect(pi.tools.has(name)).toBe(true);
     }
     expect(pi.handlers.has("before_agent_start")).toBe(true);
     expect(pi.handlers.has("session_compact")).toBe(true);
+    expect(pi.handlers.has("session_shutdown")).toBe(true);
   });
 
   it("learn → before_agent_start injects it for the project resolved from cwd", async () => {
     const learned = JSON.parse(text(await pi.tools.get("learn")!.execute("t1", {
       content: "Pi demo: deploys go through the blue/green switch, never in place", category: "workflow", importance: 3, project: "pi-demo",
     }))) as { id: number };
-    const res = (await pi.handlers.get("before_agent_start")!({ cwd, systemPrompt: "BASE" })) as { systemPrompt: string };
+    const res = (await pi.handlers.get("before_agent_start")!({ systemPrompt: "BASE", cwd: root }, { cwd })) as { systemPrompt: string };
     expect(res.systemPrompt.startsWith("BASE\n\n## Prior Knowledge (LTM)")).toBe(true);
     expect(res.systemPrompt).toContain(`Project (pi-demo):`);
     expect(res.systemPrompt).toContain(`[${learned.id}] Pi demo: deploys go through the blue/green switch`);
@@ -76,14 +78,28 @@ describe("Pi extension (real entry point over the MCP bridge)", () => {
 
   it("session_compact records the summary as project progress via context_add", async () => {
     const summary = "Compacted session: wired the blue/green deploy switch and documented the rollback steps for the demo service.";
-    await pi.handlers.get("session_compact")!({ cwd, summary });
+    await pi.handlers.get("session_compact")!({ compactionEntry: { summary }, reason: "manual" }, { cwd });
     const items = text(await pi.tools.get("context_items")!.execute("t2", { project: "pi-demo", type: "progress" }));
     expect(items).toContain("Compacted: Compacted session: wired the blue/green deploy switch");
   }, 30_000);
 
   it("ignores short compaction summaries", async () => {
-    await pi.handlers.get("session_compact")!({ cwd, summary: "too short" });
+    await pi.handlers.get("session_compact")!({ compactionEntry: { summary: "too short" } }, { cwd });
     const items = text(await pi.tools.get("context_items")!.execute("t3", { project: "pi-demo", type: "progress" }));
     expect(items).not.toContain("too short");
   }, 30_000);
+  it("keeps the legacy flat event shape working", async () => {
+    const summary = "Legacy Pi compaction recorded a compatibility check for older event adapters.";
+    await pi.handlers.get("session_compact")!({ cwd, summary });
+    const items = text(await pi.tools.get("context_items")!.execute("t4", { project: "pi-demo", type: "progress" }));
+    expect(items).toContain("Compacted: Legacy Pi compaction");
+  });
+
+  it("closes the bridge on runtime shutdown and quickly rejects new work", async () => {
+    const stop = pi.handlers.get("session_shutdown")!;
+    await Promise.all([stop({ reason: "reload" }), stop({ reason: "quit" })]);
+    await expect(pi.tools.get("context_items")!.execute("after-stop", { project: "pi-demo" }))
+      .rejects.toThrow("LTM MCP server is closed");
+  }, 5_000);
+
 });

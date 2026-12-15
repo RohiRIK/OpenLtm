@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.24.18] — 2026-12-15
+
+This release includes the changes since 2.24.2.
+
+### Fixed
+- Core and Hermes now apply memory visibility and project filters consistently.
+- OpenCode setup preserves existing configuration. Capsule previews leave the destination untouched, and replaying the same capsule no longer duplicates records without a key.
+- Legacy Claude marketplace migrations copy a consistent SQLite snapshot, including committed WAL data, without overwriting an existing destination.
+- Pi restores context for the SDK's working directory, records compaction progress, and shuts down its memory bridge when the session ends.
+- Fresh or unreadable configurations now honor embedding environment settings instead of silently falling back to the default.
+
+### Changed
+- `ltm doctor` reports the database in use, its applied schema, and the configured embedding provider without contacting a model. Graph Settings shows the running build and database information.
+- The README has a new banner and an isolated CLI quickstart; Hermes publishing and testing instructions were refreshed.
+- CI installs the shipped CLI, Pi, and OpenCode packages and checks that they share local memory. It tests the production Graph build in Chromium on Ubuntu 24.04. An optional smoke test checks an upgrade from a published CLI against a disposable database.
+- The release workflow verifies the tag matches the manifest and points to `main`. The one-click release also requires a successful security scan.
+- Updated the optional Honker Bun dependency to 0.4.2.
+
 ## [2.24.2] — 2026-11-29
 
 ### Fixed

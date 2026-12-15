@@ -27,7 +27,7 @@ jobs:
     outputs:
       tag: ${{ steps.version.outputs.tag }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: true   # this job pushes (tag / branch) with the checkout credentials; it uploads no artifacts
@@ -62,7 +62,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for check in "Typecheck & Test" "Typecheck & Test (macOS)" "Hermes plugin (pytest)"; do
+          for check in "Typecheck & Test" "Typecheck & Test (macOS)" "Hermes plugin (pytest)" "Trivy CVE Scan"; do
             conclusion="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/check-runs" \
               --jq "[.check_runs[] | select(.name == \"${check}\")] | sort_by(.completed_at) | last | .conclusion // \"missing\"")"
             if [ "$conclusion" != "success" ]; then
@@ -86,7 +86,7 @@ jobs:
         run: awk "/^## \[${TAG#v}\]/{flag=1; next} /^## \[/{flag=0} flag" CHANGELOG.md > release_notes.md
 
       - name: Create the GitHub Release
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           body_path: release_notes.md
@@ -117,7 +117,7 @@ jobs:
       # node built-ins (fs, path, child_process), verified by running it in a
       # clone without node_modules. So no dependency install scripts run here,
       # and no cache is restored or saved.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false

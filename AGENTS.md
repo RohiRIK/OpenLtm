@@ -24,7 +24,7 @@ The full tool list (including `context_add`, `proposals`, `revalidate`, `graph`)
 
 ## Shipping to OpenCode
 
-Installing OpenLTM into OpenCode (`bunx @rohirik/openltm-core --opencode`) does two things: registers the `@rohirik/opencode-ltm` plugin in `opencode.json`, and deploys the bundled customization (agents, skills, plugins) from the package's `assets/opencode/` into the user's OpenCode config directory.
+Installing OpenLTM into OpenCode (`bunx @rohirik/openltm-core --opencode`) registers only the memory plugin. OpenCode 2.x uses `plugins`; OpenCode 1.x uses `plugin` with a compatible pin. The installer preserves configs it cannot parse.
 
 ## Releasing
 

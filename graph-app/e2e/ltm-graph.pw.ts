@@ -81,6 +81,27 @@ test.describe("navigation", () => {
     }
   });
 
+  test("About uses running build metadata and links to the repository changelog", async ({ page, request }) => {
+    const response = await request.get(`${API}/api/about`);
+    expect(response.ok()).toBe(true);
+    const data = await response.json() as { version: string; schemaVersion: number; lastRecall: string | null };
+    expect(data.version).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(data.schemaVersion).toBeGreaterThan(4);
+    await page.goto("/settings/about");
+    await expect(page.getByText(data.version, { exact: true })).toBeVisible();
+    await expect(page.getByText(`v${data.schemaVersion}`, { exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "What's new" })).toHaveAttribute(
+      "href", "https://github.com/RohiRIK/OpenLtm/blob/main/CHANGELOG.md",
+    );
+  });
+
+  test("About labels missing backend metadata without inventing a build version", async ({ page }) => {
+    await page.route("**/api/about", (route) => route.fulfill({ status: 404, body: "Not found" }));
+    await page.goto("/settings/about");
+    await expect(page.getByText("Unavailable", { exact: true })).toHaveCount(3);
+    await expect(page.getByRole("link", { name: "What's new" })).toBeVisible();
+  });
+
   test("9. settings route loads", async ({ page }) => {
     await page.goto("/settings");
     await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();

@@ -24,6 +24,7 @@ Setup: [Local embeddings](15-local-embeddings.md). Provider settings: [Configura
 - **Secret scrubbing.** Durable write paths (`learn`, janitor promote and dedup, context capture, collections, capsule import) run text through a pattern scrubber before storing it. On an internal error the scrubber fails closed and stores a placeholder, never the original text. It is a pattern denylist, not a guarantee: don't store credentials on purpose.
 - **PII masking.** Emails, phone numbers, card numbers, SSNs and IP addresses are replaced with placeholders before text reaches an LLM or embedding provider (`LTM_MASK_PII`, default `providers`). See [Personal data masking](04-configuration.md#personal-data-masking-2230).
 - **Private memories.** Tag a memory `private` to keep it out of default recall, session injection and exports. This is a visibility filter, not encryption: SQLite still stores the text in plain form.
+- **Deletion and history.** Forget removes a memory from normal recall. Local SQLite audit history and backups may still contain previous copies; forget is not secure erasure. Agent-facing audit results do not include snapshots for private or no-longer-present memories.
 - **Encrypted capsules.** `ltm export --encrypt` writes an AES-256-GCM capsule keyed from `LTM_CAPSULE_PASSPHRASE`. See [Commands](05-commands.md#terminal-cli-integrity-capsules-facts-2230).
 
 ## Native code loading

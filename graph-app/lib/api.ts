@@ -82,6 +82,7 @@ export const api = {
   // Existing routes
   graph: (): Promise<GraphData> => get("/graph"),
   stats: (): Promise<Stats> => get("/stats"),
+  about: (): Promise<{ version: string; schemaVersion: number | null; lastRecall: string | null }> => get("/about"),
   storage: (): Promise<StorageInfo> => get("/storage"),
   tags: (): Promise<Tag[]> => get("/tags"),
   memory: (id: number): Promise<MemoryDetail> => get(`/memory/${id}`),

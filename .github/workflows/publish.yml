@@ -15,14 +15,27 @@ permissions:
   contents: read
 
 jobs:
+  verify-source:
+    name: Verify stable tag on main
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: bash scripts/verify-release-source.sh "$GITHUB_REF"
+
   publish:
+    needs: verify-source
     name: Publish @rohirik/* packages
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write    # npm OIDC trusted publishing + provenance
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -46,7 +59,7 @@ jobs:
       # Node 24: latest npm (12.x) requires node ^22.22.2 || ^24.15.0 || >=26 —
       # node 20 can't host `npm install -g npm@latest` (EBADENGINE).
       - name: Setup Node.js for npm publish
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
 
@@ -93,7 +106,7 @@ jobs:
       contents: read
       id-token: write    # ClawHub trusted publisher (GitHub OIDC)
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -102,7 +115,7 @@ jobs:
           bun-version: latest
           no-cache: true   # publishing job: don't restore/save a shared cache
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
 

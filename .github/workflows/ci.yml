@@ -11,15 +11,16 @@ permissions:
 
 jobs:
   check:
-    # The ubuntu job keeps the plain name: release-button.yml gates on check names.
-    name: ${{ matrix.os == 'ubuntu-latest' && 'Typecheck & Test' || 'Typecheck & Test (macOS)' }}
+    # Playwright 1.58 supports Ubuntu 24.04, not the 26.04 ubuntu-latest image.
+    # Keep the existing check names used by release-button.yml and branch rules.
+    name: ${{ matrix.os == 'ubuntu-24.04' && 'Typecheck & Test' || 'Typecheck & Test (macOS)' }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-24.04, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -30,7 +31,7 @@ jobs:
       - run: bun install --frozen-lockfile
 
       - name: Version sync
-        if: matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-24.04'
         run: bun run verify-version
 
       - name: Typecheck
@@ -39,19 +40,55 @@ jobs:
       - name: Test
         run: bun run test
 
+      - name: Release source guard
+        if: matrix.os == 'ubuntu-24.04'
+        run: bash scripts/test-release-source.sh
+
       - name: QA smoke
-        if: matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-24.04'
         run: bun run qa:smoke
+
+      # Keep these in the required Linux check so promotion cannot skip them.
+      - name: Install Node for Graph and Playwright
+        if: matrix.os == 'ubuntu-24.04'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Check installed core, Pi, and OpenCode packages
+        if: matrix.os == 'ubuntu-24.04'
+        run: bash scripts/qa/package-smoke.sh
+
+      - name: Install Graph dependencies and Chromium
+        if: matrix.os == 'ubuntu-24.04'
+        working-directory: graph-app
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: "0"
+        run: |
+          bun install --frozen-lockfile
+          ./node_modules/.bin/playwright install --with-deps chromium
+
+      - name: Build Graph for production
+        if: matrix.os == 'ubuntu-24.04'
+        working-directory: graph-app
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: bun run build
+
+      - name: Graph browser smoke
+        if: matrix.os == 'ubuntu-24.04'
+        run: bun run qa:ui
 
   hermes:
     name: Hermes plugin (pytest)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
