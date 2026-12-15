@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { Database } from "bun:sqlite";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { getMigrationFiles } from "../../migrations.js";
 
 const bin = fileURLToPath(new URL("../../cli/bin.ts", import.meta.url));
 const sampleKey = "example-value-not-a-real-provider-key";
@@ -33,20 +33,18 @@ describe("ltm doctor runtime details", () => {
     });
   }
 
-  test("reports the actual DB path, applied schema and disabled provider as JSON", () => {
+  test("reports the actual DB path, applied schema and disabled provider as JSON", async () => {
     const r = doctor(["--json"]);
     expect(r.exitCode).toBe(0);
     const parsed = JSON.parse(r.stdout.toString());
     expect(parsed.ok).toBe(true);
     expect(parsed.checks.some((check: { id: string }) => check.id === "sqlite")).toBe(true);
-    const db = new Database(databasePath, { readonly: true });
-    try {
-      const { version } = db.query<{ version: number }, []>("SELECT MAX(version) AS version FROM _schema_version").get()!;
-      expect(version).toBeGreaterThan(0);
-      expect(parsed.runtime).toEqual({ databasePath, schemaVersion: version, embeddingProvider: "disabled" });
-    } finally {
-      db.close();
-    }
+    expect(statSync(databasePath).size).toBeGreaterThan(0);
+    // A fresh database applies all shipped migrations. Compare to the source
+    // of truth without reopening the WAL with the test runner's SQLite build.
+    const version = Math.max(...(await getMigrationFiles()).map((migration) => migration.version));
+    expect(version).toBeGreaterThan(0);
+    expect(parsed.runtime).toEqual({ databasePath, schemaVersion: version, embeddingProvider: "disabled" });
   });
 
   test("names the selected provider without printing its key or endpoint", () => {

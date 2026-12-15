@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.24.15] — 2026-12-15
+
+### Fixed
+- Verify the fresh-install doctor output without reopening the SQLite WAL in a different SQLite build on macOS.
+
 ## [2.24.14] — 2026-12-15
 
 ### Changed
