@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.24.14] — 2026-12-15
+
+### Changed
+- `ltm doctor` shows the opened database, applied schema and configured embedding provider without making a model request.
+
 ## [2.24.13] — 2026-12-15
 
 ### Fixed

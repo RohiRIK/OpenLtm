@@ -33,3 +33,4 @@ export SMOKE_TEXT='Artifact smoke: the inventory checklist lives in a cobalt bin
 "$ltm" memory recall --query 'inventory checklist cobalt binder' --project package-smoke --json \
   | bun -e 'const hits=JSON.parse(await Bun.stdin.text()); if (!hits.some(m => m.content === process.env.SMOKE_TEXT && m.project_scope === "package-smoke")) throw new Error("Packaged CLI did not restore the test memory");'
 "$ltm" doctor
+"$ltm" doctor --json | bun -e 'const d=JSON.parse(await Bun.stdin.text()); if (!d.ok || d.runtime.databasePath !== process.env.LTM_DB_PATH || !Number.isInteger(d.runtime.schemaVersion) || d.runtime.embeddingProvider !== "disabled") throw new Error("Packaged doctor did not identify the effective database and provider");'
