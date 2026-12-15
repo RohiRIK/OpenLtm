@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.24.16] — 2026-12-15
+
+### Changed
+- CI installs the packed Pi extension alongside the packed CLI and verifies they share local memory.
+
 ## [2.24.15] — 2026-12-15
 
 ### Fixed
