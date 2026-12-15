@@ -1,7 +1,7 @@
 /** capsule.ts — export a project to one file, import it elsewhere. */
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { Database } from "bun:sqlite";
-import { mkdtempSync, readFileSync, rmSync } from "fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 
@@ -90,6 +90,48 @@ describe("capsule export / import", () => {
     expect(again.memories).toEqual({ created: 0, reinforced: 3 });
     expect(again.context).toBe(0);
     expect(b.query<{ n: number }, []>("SELECT COUNT(*) n FROM memories").get()!.n).toBe(3);
+  });
+
+  it("replays two intentionally identical keyless rows once per destination collection", async () => {
+    const type = {
+      name: "desk_items", description: "Notes about items on the desk",
+      fields: [{ name: "color", type: "string", required: true }], key_field: null,
+    };
+    const { defineCollection } = await import("../collections/store.js");
+    defineCollection({ ...type, force: true }, b);
+    const payload = {
+      ...lynx!, memories: [], relations: [], context: [],
+      collections: [type],
+      records: [0, 1].map(() => ({
+        collection: type.name, data: { color: "blue" }, origin: null, memory_ref: null,
+      })),
+    };
+    const first = await core.importCapsule(payload, { project: "DESK-A" });
+    expect(first.errors).toEqual([]);
+    expect(first.records).toBe(2);
+    const replay = await core.importCapsule(payload, { project: "desk-a" });
+    expect(replay.errors).toEqual([]);
+    expect(replay.records).toBe(0);
+    expect(replay.recordsSkipped).toBe(2);
+    const other = await core.importCapsule(payload, { project: "desk-b" });
+    expect(other.records).toBe(2);
+    expect(b.query("SELECT c.project_scope AS project, count(*) AS total FROM records r JOIN collections c ON c.id=r.collection_id WHERE c.name='desk_items' GROUP BY c.project_scope ORDER BY c.project_scope").all())
+      .toEqual([{ project: "desk-a", total: 2 }, { project: "desk-b", total: 2 }]);
+  });
+
+  it("uses no database or destination directory when previewing from the real CLI", async () => {
+    const text = JSON.stringify(lynx!);
+    const { createHash } = await import("node:crypto");
+    const src = join(tmpRoot, "preview.json");
+    writeFileSync(src, JSON.stringify({ format: "openltm-capsule", version: 1, sha256: createHash("sha256").update(text).digest("hex"), payload: lynx! }));
+    const parent = join(tmpRoot, "missing-destination");
+    const child = Bun.spawnSync([process.execPath, join(import.meta.dir, "../cli/bin.ts"), "import", src, "--dry-run", "--project", "PREVIEW"], {
+      env: { ...process.env, LTM_DB_PATH: join(parent, "openltm.db") },
+    });
+    expect(child.exitCode).toBe(0);
+    expect(child.stdout.toString()).toContain("Would import into project preview");
+    expect(child.stdout.toString()).toContain("destination not opened");
+    expect(existsSync(parent)).toBe(false);
   });
 
   it("keeps origins with keepOrigin", async () => {

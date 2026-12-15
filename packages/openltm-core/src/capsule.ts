@@ -21,6 +21,7 @@ import { getDb } from "./shared-db.js";
 import { learn, relate, type MemoryCategory, type RelationshipType } from "./db.js";
 import { notPrivateSql } from "./privacy.js";
 import { maskPii } from "./pii.js";
+import { scopeName } from "./project.js";
 import type { MemoryOrigin } from "./origin.js";
 
 export const CAPSULE_FORMAT = "openltm-capsule";
@@ -84,6 +85,7 @@ function deriveKey(passphrase: string, salt: Buffer, n: number, r: number, p: nu
 
 /** Build the capsule for one project. Reads only. */
 export function buildCapsule(opts: ExportOptions, db: Database = getDb()): CapsuleEnvelope {
+  const project = scopeName(opts.project);
   const scope = opts.includeGlobal ? "(project_scope = ? OR project_scope IS NULL)" : "project_scope = ?";
   const privacy = opts.includePrivate ? "" : ` AND ${notPrivateSql("id")}`;
   const mask = (s: string) => (opts.maskPii ? maskPii(s).masked : s);
@@ -93,7 +95,7 @@ export function buildCapsule(opts: ExportOptions, db: Database = getDb()): Capsu
   }, [string]>(
     `SELECT id, content, title, category, importance, confidence, origin, occurred_at, created_at
        FROM memories WHERE status = 'active' AND ${scope}${privacy} ORDER BY id`,
-  ).all(opts.project);
+  ).all(project);
 
   const refOf = new Map<number, number>();
   const memories: CapsuleMemory[] = rows.map((r, i) => {
@@ -125,14 +127,14 @@ export function buildCapsule(opts: ExportOptions, db: Database = getDb()): Capsu
 
   const context = db.query<{ type: "goal" | "decision" | "gotcha"; content: string }, [string]>(
     `SELECT type, content FROM context_items WHERE project_name = ? AND type IN ('goal','decision','gotcha') AND status = 'active' ORDER BY id`,
-  ).all(opts.project).map((c) => ({ type: c.type, content: mask(c.content) }));
+  ).all(project).map((c) => ({ type: c.type, content: mask(c.content) }));
 
   const collections: CapsulePayload["collections"] = [];
   const records: CapsulePayload["records"] = [];
   if (tableHas(db, "collections")) {
     for (const c of db.query<{ id: number; name: string; description: string; fields: string; key_field: string | null }, [string]>(
       "SELECT id, name, description, fields, key_field FROM collections WHERE project_scope = ? AND status = 'active' ORDER BY id",
-    ).all(opts.project)) {
+    ).all(project)) {
       collections.push({ name: c.name, description: c.description, fields: JSON.parse(c.fields), key_field: c.key_field });
       for (const r of db.query<{ data: string; origin: MemoryOrigin | null; memory_id: number | null }, [number]>(
         "SELECT data, origin, memory_id FROM records WHERE collection_id = ? AND status = 'active' ORDER BY id",
@@ -143,7 +145,7 @@ export function buildCapsule(opts: ExportOptions, db: Database = getDb()): Capsu
     }
   }
 
-  const payload: CapsulePayload = { project: opts.project, exported_at: new Date().toISOString(), memories, relations, context, collections, records };
+  const payload: CapsulePayload = { project, exported_at: new Date().toISOString(), memories, relations, context, collections, records };
   const json = JSON.stringify(payload);
   const digest = sha256(json);
   if (!opts.passphrase) return { format: CAPSULE_FORMAT, version: CAPSULE_VERSION, sha256: digest, payload };
@@ -209,16 +211,17 @@ export interface ImportResult {
   context: number;
   collections: { created: number; existing: number };
   records: number;
+  recordsSkipped: number;
   errors: string[];
   dryRun: boolean;
 }
 
-/** Load a verified payload into the store. Idempotent: importing twice reinforces, never duplicates. */
-export async function importCapsule(payload: CapsulePayload, opts: ImportOptions = {}, db: Database = getDb()): Promise<ImportResult> {
-  const project = opts.project?.trim() || payload.project;
+/** Load a verified payload; replay reinforces memories and skips already imported keyless rows. */
+export async function importCapsule(payload: CapsulePayload, opts: ImportOptions = {}, db?: Database): Promise<ImportResult> {
+  const project = scopeName(opts.project ?? "") || scopeName(payload.project);
   const result: ImportResult = {
     project, memories: { created: 0, reinforced: 0 }, relations: 0, context: 0,
-    collections: { created: 0, existing: 0 }, records: 0, errors: [], dryRun: opts.dryRun === true,
+    collections: { created: 0, existing: 0 }, records: 0, recordsSkipped: 0, errors: [], dryRun: opts.dryRun === true,
   };
   if (opts.dryRun) {
     result.memories.created = payload.memories.length;
@@ -228,6 +231,7 @@ export async function importCapsule(payload: CapsulePayload, opts: ImportOptions
     result.records = payload.records.length;
     return result;
   }
+  db ??= getDb();
   const origin = (m: MemoryOrigin | null): MemoryOrigin | null => (opts.keepOrigin ? m : "external-source");
 
   const idOf = new Map<number, number>();
@@ -284,9 +288,10 @@ export async function importCapsule(payload: CapsulePayload, opts: ImportOptions
 
   if (payload.collections.length > 0) {
     const { defineCollection, putRecord, resolveCollection } = await import("./collections/store.js");
+    const capsuleDigest = sha256(JSON.stringify(payload));
     for (const c of payload.collections) {
       const existing = resolveCollection(c.name, project, db);
-      if (existing) { result.collections.existing++; continue; }
+      if (existing?.project_scope === project) { result.collections.existing++; continue; }
       try {
         defineCollection({ name: c.name, description: c.description, fields: c.fields, key_field: c.key_field, project, origin: "agent-observation", created_by: "ltm:import", force: true }, db);
         result.collections.created++;
@@ -294,15 +299,26 @@ export async function importCapsule(payload: CapsulePayload, opts: ImportOptions
         result.errors.push(`collection ${c.name}: ${(err as Error).message}`);
       }
     }
-    for (const r of payload.records) {
+    for (const [index, r] of payload.records.entries()) {
       try {
-        putRecord({
-          collection: r.collection, project, data: r.data,
-          origin: (origin(r.origin) ?? "external-source") as MemoryOrigin,
-          created_by: "ltm:import",
-          memory_id: r.memory_ref !== null ? idOf.get(r.memory_ref) ?? null : null,
-        }, db);
-        result.records++;
+        const target = db;
+        const added = target.transaction(() => {
+          const collection = resolveCollection(r.collection, project, target);
+          if (!collection || collection.project_scope !== project) throw new Error("project collection unavailable");
+          // Persist an import receipt in existing internal actor metadata.
+          // New schema versions block older cores from opening the store;
+          // the actor suffix is ignored by older cores and by Hermes.
+          const receipt = `ltm:import:capsule:${capsuleDigest}:${index}`;
+          if (target.query("SELECT 1 FROM records WHERE collection_id=? AND record_key IS NULL AND created_by=?").get(collection.id, receipt)) return false;
+          putRecord({
+            collection: r.collection, project, data: r.data,
+            origin: (origin(r.origin) ?? "external-source") as MemoryOrigin,
+            created_by: receipt,
+            memory_id: r.memory_ref !== null ? idOf.get(r.memory_ref) ?? null : null,
+          }, target);
+          return true;
+        }).immediate();
+        if (added) result.records++; else result.recordsSkipped++;
       } catch (err) {
         result.errors.push(`record in ${r.collection}: ${(err as Error).message}`);
       }

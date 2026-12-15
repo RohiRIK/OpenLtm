@@ -38,7 +38,7 @@ describe("privacy helpers", () => {
   });
 
   it("hasPrivateTag is case-insensitive", () => {
-    expect(core.hasPrivateTag(["Private"])).toBe(true);
+    expect(core.hasPrivateTag([" Private "])).toBe(true);
     expect(core.hasPrivateTag(["public"])).toBe(false);
   });
 
@@ -100,6 +100,26 @@ describe("recall / contextMerge omit private by default", () => {
     const hits = await core.recall({ query: "quokka ledger reconciliation", limit: 2 });
     expect(hits.map((m) => m.id).sort()).toEqual([...pubIds].sort()); // the limit is filled by visible memories
     expect(privIds.map(recallCount)).toEqual(before);
+  });
+});
+
+describe("explicit project and tag filters", () => {
+  it("uses the same project key for learn, recall and context", async () => {
+    const row = core.learn({
+      content: "Workshop decisions use an oak ledger",
+      category: "architecture", importance: 4, project_scope: "Workshop-Ledger",
+      tags: ["woodwork"], skipExport: true,
+    });
+    for (const project of ["Workshop-Ledger", "workshop-ledger"]) {
+      const recalled = await core.recall({ query: "oak ledger", project, tags: ["woodwork"], semantic: false });
+      expect(recalled.map(m => m.id)).toEqual([row.id]);
+      expect(core.getContextMerge(project).scoped.map(m => m.id)).toContain(row.id);
+    }
+  });
+
+  it("treats an unused tag as an empty result set", async () => {
+    const recalled = await core.recall({ query: "oak ledger", tags: ["unassigned-label"], semantic: false });
+    expect(recalled).toEqual([]);
   });
 });
 

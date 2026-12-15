@@ -469,10 +469,14 @@ class OpenLtmpMemoryProvider(MemoryProvider):
             if query_embedding:
                 results = db_mod.hybrid_search(
                     self._conn, query, query_embedding, limit=8,
+                    project=self._project_scope, global_only=not self._project_scope,
                     model=getattr(self._embedder, "model", None),
                 )
             else:
-                results = db_mod.recall(self._conn, query=query, limit=8)
+                results = db_mod.recall(
+                    self._conn, query=query, limit=8,
+                    project=self._project_scope, global_only=not self._project_scope,
+                )
             if not results:
                 return ""
             from ._secrets_scrubber import scrub_line_for_egress
@@ -578,7 +582,7 @@ class OpenLtmpMemoryProvider(MemoryProvider):
             if tool_name == "openltm_recall":
                 # Use hybrid search if embeddings available, else FTS5 only
                 query_embedding = None
-                if self._embedder and args.get("query"):
+                if self._embedder and args.get("query") and not args.get("as_of"):
                     try:
                         # Scrub secrets before embedding the query
                         from ._secrets_scrubber import scrub_or_refuse

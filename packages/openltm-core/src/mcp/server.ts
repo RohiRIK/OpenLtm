@@ -232,7 +232,7 @@ export function buildMcpServer(options: McpServerOptions = {}): McpServer {
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async ({ id, includePrivate }) => {
-      const mem = getMemoryById(id);
+      const mem = getMemoryById(id, includePrivate === true);
       if (!mem) return jsonResult({ ok: false, error: "not_found", id });
       if (hasPrivateTag(mem.tags) && !includePrivate) return jsonResult({ ok: false, error: "private", id });
       return jsonResult({ ok: true, memory: scrubMemoryPayload(mem) });
@@ -413,7 +413,12 @@ export function buildMcpServer(options: McpServerOptions = {}): McpServer {
     async ({ memory_id, op, session_id, since, limit, verbose }) => {
       const db = getDb();
       const rows = queryAudit(db, { memoryId: memory_id, op, sessionId: session_id, since, limit });
-      const payload = verbose ? rows : rows.map(r => ({
+      // Historical text stays local when the original is absent or marked private.
+      const visible = db.query<{ id: number }, [number]>(
+        `SELECT id FROM memories WHERE id=? AND ${notPrivateSql()}`,
+      );
+      const safeRows = rows.map(r => visible.get(r.memory_id) ? r : { ...r, before_json: null, after_json: null });
+      const payload = verbose ? safeRows : safeRows.map(r => ({
         id: r.id, memory_id: r.memory_id, op: r.op, actor: r.actor,
         session_id: r.session_id, created_at: r.created_at,
         before_preview: r.before_json ? r.before_json.slice(0, 120) : null,

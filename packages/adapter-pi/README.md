@@ -22,7 +22,7 @@ Install [Bun](https://bun.sh) and make it available on `PATH`. Pi loads the exte
 - On Pi's `before_agent_start` event, waits for the core connection and appends relevant project memories as a `## Prior Knowledge (LTM)` block.
 - Uses a local SQLite database shared with the other OpenLTM adapters. If Bun or the core server cannot be found, the extension currently skips registration.
 
-The current Pi adapter does not register a compaction hook.
+After a successful Pi compaction, OpenLTM saves a short, scrubbed project progress note. On quit or reload, the extension closes its MCP child process.
 
 ## Shared memory
 

@@ -1,5 +1,80 @@
 # Changelog
 
+## [2.24.18] — 2026-12-15
+
+### Changed
+- Package smoke can check a local database upgrade from an explicitly selected published core version.
+
+## [2.24.17] — 2026-12-15
+
+### Changed
+- The package smoke test verifies OpenCode tool registration, context, and memory sharing with the installed CLI.
+
+## [2.24.16] — 2026-12-15
+
+### Changed
+- CI installs the packed Pi extension alongside the packed CLI and verifies they share local memory.
+
+## [2.24.15] — 2026-12-15
+
+### Fixed
+- Verify the fresh-install doctor output without reopening the SQLite WAL in a different SQLite build on macOS.
+
+## [2.24.14] — 2026-12-15
+
+### Changed
+- `ltm doctor` shows the opened database, applied schema and configured embedding provider without making a model request.
+
+## [2.24.13] — 2026-12-15
+
+### Fixed
+- Pi restores context for the SDK's working directory, records compaction progress, and closes its memory bridge on runtime shutdown.
+
+## [2.24.12] — 2026-12-15
+
+### Fixed
+- Honor embedding environment configuration on fresh installations and when the config file is empty or unreadable.
+
+## [2.24.11] — 2026-12-14
+
+### Fixed
+- Run the required Graph browser check on Ubuntu 24.04, which supports the locked Playwright version.
+- Make the Hermes prefetch redaction regression independent of the checkout's project name.
+
+## [2.24.10] — 2026-12-14
+
+### Fixed
+- Legacy Claude marketplace migrations now transfer a complete SQLite snapshot, including committed WAL data, without overwriting another installation’s database.
+
+## [2.24.9] — 2026-12-14
+
+### Fixed
+- Graph Settings shows running build and database information and links to the published changelog.
+
+### Changed
+- Updated Hermes publishing/test documentation and marked old work logs as historical.
+
+## [2.24.8] — 2026-12-14
+
+### Fixed
+- OpenCode setup preserves existing configuration and no longer deploys unrelated customization.
+- Capsule previews are read-only, and replaying the same capsule does not duplicate keyless records.
+
+## [2.24.7] — 2026-12-14
+
+### Fixed
+- Aligned memory visibility and project filtering across the core and Hermes.
+
+## [2.24.6] — 2026-12-14
+
+### Changed
+- CI now installs and tests the packed core CLI and runs the production Graph build in Chromium.
+
+## [2.24.5] — 2026-12-14
+
+### Changed
+- Refreshed the README banner and added an isolated CLI quickstart.
+
 ## [2.24.4] — 2026-12-14
 
 ### Changed

@@ -2,17 +2,16 @@
 
 Since **v2.12.0**, OpenLTM is the single home for the **Hermes memory provider**
 plugin (the former `RohiRIK/hermes-brain` upstream was consolidated into this
-repo and retired). Everything a Hermes install needs — plugin, canonical schema,
-extraction logic, and tests — lives under [`hermes/`](../hermes/README.md).
+repo and retired). The provider, capture rules, and tests live under [`hermes/`](../hermes/README.md). The provider uses its own runtime schema code; `hermes/schema.sql` is retained as a legacy migration fixture.
 
 ## What changed (v2.12.0 consolidation)
 
 | Area | Before | After |
 |---|---|---|
 | Plugin location | untracked `~/.hermes/plugins/openltm_hermes` + separate `hermes-brain` repo | `hermes/openltm_hermes/` in this repo (source of truth) |
-| Schema | drift-prone inline SQL (25 objects) | `hermes/schema.sql` (canonical, column-terminal, folds migrations 007/011/013) |
+| Schema | drift-prone inline SQL (25 objects) | The Python runtime schema is in [`_db.py`](../hermes/openltm_hermes/_db.py); the legacy SQL fixture is used to test upgrades |
 | Auto-capture | keyword lists duplicated in `sync_turn` and `on_session_end`, with one-off regexes patched on per incident | one ordered rule table + named guards + shared distiller in `hermes/openltm_hermes/auto_capture.py` |
-| Migration history | split across two repos | single canonical `packages/openltm-core/migrations/` 001–025 in OpenLtm core |
+| Migration history | split across two repos | canonical TypeScript migration files under `packages/openltm-core/migrations/` |
 | CI | Security Scan 5 HIGH CVEs; bundle auto-push to protected main | Trivy 0/0; drift-gate workflow (no push) |
 | Publish | n/a | tokenless OIDC provenance on npm |
 
@@ -83,7 +82,7 @@ update is a symlink (verified against `plugins/memory/__init__.py` discovery; th
 scanner follows links):
 
 ```bash
-ln -s /home/rohi/projects/OpenLtm/hermes/openltm_hermes ~/.hermes/plugins/openltm
+ln -s "$PWD/hermes/openltm_hermes" ~/.hermes/plugins/openltm  # from the checkout root
 # or, replacing an existing copied install: hermes/upgrade-plugin.sh --link
 # then: hermes gateway restart
 ```
@@ -93,21 +92,21 @@ Then a `git pull` + gateway restart = live update with zero install drift.
 ## Update flow (this repo)
 
 1. Edit plugin sources under `hermes/openltm_hermes/`.
-2. Run the plugin tests from a scratch copy (never against the live dir/DB):
+2. Run the plugin tests from the checkout with a temporary Hermes home. Keep the rest of the repository present because some tests read shared fixtures:
    ```bash
-   rm -rf /tmp/openltm-plugin-test && cp -r hermes/openltm_hermes /tmp/openltm-plugin-test
-   cd /tmp/openltm-plugin-test && python3 -m pytest -q
+   (
+     cd hermes
+     export HERMES_HOME="$(mktemp -d)"
+     PYTHONPATH="$PWD/ci-stub" python3 -m pytest -q openltm_hermes
+   )
    ```
-   Extraction policy alone needs no third-party package:
-   ```bash
-   cd /tmp/openltm-plugin-test && python3 -m unittest test_auto_capture
-   ```
-3. OpenLtm core gates: `bun test && bun run typecheck` (unchanged by `hermes/`).
-4. Commit + bump + release per [`../CONTRIBUTING.md`](../CONTRIBUTING.md).
+   This is the provider test suite with a host stub, not a real Hermes model session.
+3. Run the core gates: `bun run test && bun run typecheck`.
+4. Commit and bump per [Contributing](../CONTRIBUTING.md); catalog publication is a separate decision.
 
 ## Provider-tool diagnostics (including scheduled jobs)
 
-OpenLTM's eight functions are **direct Hermes memory-provider tools**, not
+OpenLTM's tools are **direct Hermes memory-provider tools**, not
 entries in the deferred-tool catalog. Call `openltm_brain_stats`,
 `openltm_recall` and `openltm_learn` using their supplied tool schemas. Do not
 send them through `tool_call`, search the deferred catalog for them, or import

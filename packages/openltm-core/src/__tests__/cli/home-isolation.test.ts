@@ -59,8 +59,8 @@ describe("installers with an inherited XDG_CONFIG_HOME outside the given home", 
     expect(res.status).toBe("installed");
     expect(readFileSync(join(outside, "opencode", "opencode.json"), "utf8")).toBe(before);
     expect(existsSync(join(outside, "opencode", "agents"))).toBe(false);
-    const own = JSON.parse(readFileSync(join(home, ".config", "opencode", "opencode.json"), "utf8")) as { plugin: string[] };
-    expect(own.plugin.some((p) => p.includes("@rohirik/opencode-ltm"))).toBe(true);
+    const own = JSON.parse(readFileSync(join(home, ".config", "opencode", "opencode.json"), "utf8")) as { plugins: string[] };
+    expect(own.plugins.some((p) => p.includes("@rohirik/opencode-ltm"))).toBe(true);
   });
 
   it("installPi for another home never runs the Pi CLI on PATH", async () => {

@@ -9,8 +9,8 @@ project's own documentation.
 |---|---|---|---|---|
 | npm | `@rohirik/openltm-core`, `opencode-ltm`, `pi-ltm`, `openclaw-ltm` | live | automatic on every `v*` tag (OIDC) | [npmjs.com/~rohirik](https://www.npmjs.com/~rohirik) |
 | Claude Code marketplace | `openltm` plugin | live | automatic — the repo is the marketplace | [`RohiRIK/OpenLtm`](https://github.com/RohiRIK/OpenLtm) |
-| Hermes Plugin Catalog | `openltm` (Python provider) | live since 2026-10-02, pinned to 2.16.2 | a reviewed re-pin PR to NousResearch per release | [entry](https://github.com/NousResearch/hermes-agent/blob/main/plugin-catalog/openltm.yaml) · [page](https://hermes-agent.nousresearch.com/docs/plugins/openltm) |
-| ClawHub (OpenClaw) | `@rohirik/openclaw-ltm` | 2.16.1 recovery release; malformed ClawHub-only 2.16.0 is superseded | dispatch `publish.yml` at the release tag after npm succeeds (OIDC) | `openclaw plugins install clawhub:@rohirik/openclaw-ltm` |
+| Hermes Plugin Catalog | `openltm` (Python provider) | live; the upstream YAML is authoritative for the installed version | a reviewed re-pin PR to NousResearch per release | [entry](https://github.com/NousResearch/hermes-agent/blob/main/plugin-catalog/openltm.yaml) · [page](https://hermes-agent.nousresearch.com/docs/plugins/openltm) |
+| ClawHub (OpenClaw) | `@rohirik/openclaw-ltm` | [live listing](https://clawhub.ai/rohirik/plugins/openclaw-ltm) | dispatch `publish.yml` at the release tag after npm succeeds (OIDC) | `openclaw plugins install clawhub:@rohirik/openclaw-ltm` |
 | OpenClaw self-serve marketplace | — | not set up (needs its own `marketplace.json`) | — | §4c below |
 
 ---
@@ -61,7 +61,7 @@ claude plugin install openltm
 ```
 
 `.claude-plugin/marketplace.json` and `plugin.json` are version-synced by
-`bun run bump`, so a tag updates the marketplace automatically.
+`bun run bump`, but the relative plugin source follows the marketplace checkout. A tag alone does not update or pin that source. To make the marketplace a release-only channel, test an explicit stable Git source pin against a fresh install and existing plugin updates before changing the production manifest.
 
 ---
 
@@ -69,8 +69,7 @@ claude plugin install openltm
 
 **Listed.** The entry was merged into `NousResearch/hermes-agent` on 2026-10-02
 ([`plugin-catalog/openltm.yaml`](https://github.com/NousResearch/hermes-agent/blob/main/plugin-catalog/openltm.yaml)).
-The live pin is **v2.16.2** at sha `687934564e68878ff9646a57aa72f6d3fc4f5fc8`
-([PR #132746](https://github.com/NousResearch/hermes-agent/pull/132746)). Users install it with
+The initial entry pinned v2.16.2 ([PR #132746](https://github.com/NousResearch/hermes-agent/pull/132746)). The live YAML linked above, not the entry in this repo or the latest OpenLTM release, determines what users get. Users install it with
 `hermes plugins install openltm`; the page is
 <https://hermes-agent.nousresearch.com/docs/plugins/openltm>, and the site rebuilds on every
 catalog merge.
@@ -105,8 +104,7 @@ Requirements and our status:
 
 **Prepared:** [`hermes/plugin-catalog/openltm.yaml`](../hermes/plugin-catalog/openltm.yaml),
 modelled on the closest existing entry (`entropicmem`, also a native Python
-memory provider). It declares all 8 `openltm_*` tools and the 7 hooks the
-provider actually implements.
+memory provider). The declared tool and hook lists are checked against the provider source by `catalog:check`.
 
 **Submit:** copy that file to `plugin-catalog/openltm.yaml` in a fork of
 `NousResearch/hermes-agent`, run `bun run catalog:check`, and open the PR. Full

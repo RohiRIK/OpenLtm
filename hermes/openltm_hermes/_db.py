@@ -306,6 +306,24 @@ def _scope(project: str | None) -> str | None:
     return (project.strip().lower() or None) if project else None
 
 
+def _not_private_sql(column: str = "m.id") -> str:
+    """Trusted SQL predicate shared by all agent-facing queries."""
+    return (
+        f"{column} NOT IN (SELECT mt.memory_id FROM memory_tags mt "
+        "JOIN tags t ON t.id = mt.tag_id WHERE lower(trim(t.name)) = 'private')"
+    )
+
+
+def _restrict_recall_scope(
+    conditions: list[str], params: list[Any], project: str | None, global_only: bool
+) -> None:
+    if project:
+        conditions.append("m.project_scope = ?")
+        params.append(project)
+    elif global_only:
+        conditions.append("m.project_scope IS NULL")
+
+
 def _dedup_key(content: str) -> str:
     """Generate a dedup key from content (normalized hash)."""
     normalized = content.strip().lower()
@@ -367,6 +385,8 @@ def learn(
     title = scrub_or_refuse(title)
     if tags:
         tags = [scrub_or_refuse(t) or "" for t in tags]  # scrub before _attach_tags lowercases
+    if any(tag.strip().lower() == "private" for tag in tags or []):
+        embedder = None
     now = datetime.now(timezone.utc).isoformat()
     dedup = _dedup_key(content)
     event_time = normalize_event_time(conn, occurred_at) if occurred_at else None
@@ -528,6 +548,7 @@ def recall(
     sort_by: str = "relevance",
     adaptive: bool = True,
     as_of: str | None = None,
+    global_only: bool = False,
 ) -> list[dict]:
     """Search memories using FTS5. Returns list of memory dicts.
 
@@ -551,9 +572,8 @@ def recall(
     else:
         conditions = ["m.status = 'active'"]
 
-    if project:
-        conditions.append("m.project_scope = ?")
-        params.append(project)
+    conditions.append(_not_private_sql())
+    _restrict_recall_scope(conditions, params, project, global_only)
     if category:
         conditions.append("m.category = ?")
         params.append(category)
@@ -751,13 +771,13 @@ def relate(
 def get_relations(conn: sqlite3.Connection, memory_id: int) -> list[dict]:
     """Get all relations for a memory (both directions)."""
     rows = conn.execute(
-        """SELECT mr.*, m.content, m.title, m.category
+        f"""SELECT mr.*, m.content, m.title, m.category
            FROM memory_relations mr
            JOIN memories m ON (
              (mr.source_memory_id = ? AND m.id = mr.target_memory_id)
              OR (mr.target_memory_id = ? AND m.id = mr.source_memory_id)
            )
-           WHERE mr.source_memory_id = ? OR mr.target_memory_id = ?
+           WHERE (mr.source_memory_id = ? OR mr.target_memory_id = ?) AND {_not_private_sql()}
            ORDER BY mr.created_at DESC""",
         (memory_id, memory_id, memory_id, memory_id),
     ).fetchall()
@@ -777,7 +797,7 @@ def traverse_graph(conn: sqlite3.Connection, start_id: int, depth: int = 2) -> l
         visited.add(current_id)
 
         # Get the memory
-        mem = conn.execute("SELECT * FROM memories WHERE id = ?", (current_id,)).fetchone()
+        mem = conn.execute(f"SELECT * FROM memories WHERE id = ? AND {_not_private_sql('id')}", (current_id,)).fetchone()
         if not mem:
             continue
 
@@ -889,9 +909,9 @@ def flag_stale(conn: sqlite3.Connection, memory_id: int, reason: str) -> dict:
 def get_stale_memories(conn: sqlite3.Connection) -> list[dict]:
     """Get all memories flagged as stale."""
     rows = conn.execute(
-        """SELECT id, content, title, category, importance, stale_flagged_at, stale_reason
+        f"""SELECT id, content, title, category, importance, stale_flagged_at, stale_reason
            FROM memories
-           WHERE stale_flagged_at IS NOT NULL AND status = 'active'
+           WHERE stale_flagged_at IS NOT NULL AND status = 'active' AND {_not_private_sql("id")}
            ORDER BY stale_flagged_at DESC"""
     ).fetchall()
     return [dict(r) for r in rows]
@@ -1105,6 +1125,7 @@ def vector_search(
     project: str | None = None,
     category: str | None = None,
     model: str | None = None,
+    global_only: bool = False,
 ) -> list[dict]:
     """Find memories by cosine similarity to query embedding.
     Loads all embeddings and computes similarity in Python.
@@ -1115,11 +1136,9 @@ def vector_search(
 
     project = _scope(project)
 
-    conditions = ["m.status = 'active'"]
+    conditions = ["m.status = 'active'", _not_private_sql()]
     params: list[Any] = []
-    if project:
-        conditions.append("m.project_scope = ?")
-        params.append(project)
+    _restrict_recall_scope(conditions, params, project, global_only)
     if category:
         conditions.append("m.category = ?")
         params.append(category)
@@ -1166,6 +1185,7 @@ def hybrid_search(
     limit: int = 10,
     model: str | None = None,
     adaptive: bool = True,
+    global_only: bool = False,
 ) -> list[dict]:
     """Hybrid search: FTS5 + semantic vector, merged by a weighted score.
 
@@ -1176,7 +1196,7 @@ def hybrid_search(
     semantically-close memories surface even when they share no keywords with
     the query. Falls back to FTS5-only when no embedding is available.
     """
-    fts_results = recall(conn, query=query, project=project, category=category, limit=limit, adaptive=False)
+    fts_results = recall(conn, query=query, project=project, category=category, limit=limit, adaptive=False, global_only=global_only)
     if not query_embedding:
         return fts_results
 
@@ -1190,7 +1210,7 @@ def hybrid_search(
     # the caller should pass the embedding of the scrubbed query.
     # For now, we'll use the passed embedding but the scrubbing happens at the caller.
     vec_results = vector_search(
-        conn, query_embedding, limit=limit * 2, project=project, category=category, model=model,
+        conn, query_embedding, limit=limit * 2, project=project, category=category, model=model, global_only=global_only,
     )
     if not vec_results:
         return fts_results

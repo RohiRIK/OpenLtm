@@ -43,6 +43,7 @@ function node(driver: string, cwd: string): any {
   const file = join(T, `driver-${Math.random().toString(36).slice(2)}.mjs`);
   writeFileSync(file, driver);
   const r = spawnSync("node", ["--no-warnings", file], { cwd, env, encoding: "utf-8", timeout: 90_000 });
+  if (r.status !== 0) return { error: `node exited ${r.status}: ${r.error ?? r.stderr}` };
   const last = (r.stdout ?? "").trim().split("\n").pop() ?? "";
   try { return JSON.parse(last); } catch { return { error: `node exited ${r.status}: ${r.stdout}\n${r.stderr}` }; }
 }
@@ -64,14 +65,18 @@ try {
     await until(() => tools.has("learn") && tools.has("context_add"));
     const txt = async (n, p) => (await tools.get(n).execute("x", p)).content.map(c => c.text).join("\\n");
     const learned = JSON.parse(await txt("learn", { content: "Pi smoke: the Demo repo deploys via blue/green", category: "workflow", importance: 3, project: "${EXPECTED}" }));
-    const inj = await on.get("before_agent_start")({ cwd: process.cwd(), systemPrompt: "BASE" });
-    await on.get("session_compact")({ cwd: process.cwd(), summary: "Pi smoke compaction summary: wired blue/green deploys and wrote the rollback runbook." });
+    const inj = await on.get("before_agent_start")({ systemPrompt: "BASE" }, { cwd: process.cwd() });
+    await on.get("session_compact")({ compactionEntry: { summary: "Pi smoke compaction summary: wired blue/green deploys and wrote the rollback runbook." } }, { cwd: process.cwd() });
     const progress = await txt("context_items", { project: "${EXPECTED}", type: "progress" });
-    console.log(JSON.stringify({ tools: [...tools.keys()].length, id: learned.id, prompt: inj?.systemPrompt ?? "", progress }));
-    process.exit(0);`, repo);
+    await on.get("session_shutdown")({ reason: "quit" });
+    let closed = false;
+    try { await txt("context_items", { project: "${EXPECTED}" }); } catch (error) { closed = String(error).includes("LTM MCP server is closed"); }
+    console.log(JSON.stringify({ tools: [...tools.keys()].length, id: learned.id, prompt: inj?.systemPrompt ?? "", progress, closed }));`, repo);
   check("Pi (Node, dist) registers the MCP tools through the bridge", (pi.tools ?? 0) >= 12, pi);
   check(`Pi injects the memory under "Project (${EXPECTED})" from a mixed-case folder`, String(pi.prompt).includes(`Project (${EXPECTED}):`) && String(pi.prompt).includes(`[${pi.id}] Pi smoke`), pi.prompt ?? pi);
   check("Pi session_compact records progress via context_add", String(pi.progress).includes("Pi smoke compaction summary"), pi.progress ?? pi);
+
+  check("Pi session_shutdown closes the MCP bridge", pi.closed === true, pi);
 
   // ── OpenClaw (built bundle, Node; SDK import stubbed via a loader hook) ─────
   const stub = join(T, "openclaw-plugin-entry.mjs");

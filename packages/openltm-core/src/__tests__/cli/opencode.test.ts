@@ -43,8 +43,8 @@ describe("installOpenCode", () => {
 
     const cfg = JSON.parse(readFileSync(created, "utf8")) as Record<string, unknown>;
     expect(cfg["$schema"]).toBe("https://opencode.ai/config.json");
-    expect(Array.isArray(cfg["plugin"])).toBe(true);
-    expect((cfg["plugin"] as string[]).some((p) => p.includes("@rohirik/opencode-ltm"))).toBe(true);
+    expect(Array.isArray(cfg["plugins"])).toBe(true);
+    expect((cfg["plugins"] as string[]).some((p) => p.includes("@rohirik/opencode-ltm"))).toBe(true);
   });
 
   it("patches existing config by adding to plugin array", async () => {
@@ -94,61 +94,64 @@ describe("installOpenCode", () => {
     expect(plugins.some((p) => p.includes("@rohirik/opencode-ltm"))).toBe(true);
   });
 
-  // Pre-deploy the customization components so the skip path can be exercised:
-  // status is only "skipped" when the plugin is registered AND every component
-  // is already present.
-  function preDeployComponents(configDir: string): void {
-    for (const comp of ["agents", "skills", "plugins"]) {
-      const dir = join(configDir, comp);
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, ".installed"), "", "utf8");
+  it("keeps explicit legacy pins and installs the supported pin on V1", async () => {
+    const { installOpenCode } = await import("../../cli/opencode.js");
+    expect((await installOpenCode({ homedir: tmpDir, hostMajor: 1 })).status).toBe("installed");
+    const path = defaultConfigPath(tmpDir);
+    const expected = readFileSync(path, "utf8");
+    expect(JSON.parse(expected).plugin).toEqual(["@rohirik/opencode-ltm@2.19.0"]);
+    expect((await installOpenCode({ homedir: tmpDir, hostMajor: 1 })).status).toBe("skipped");
+    expect(readFileSync(path, "utf8")).toBe(expected);
+  });
+
+  it("adds the V2 entry without modifying other plugin entries or the legacy array", async () => {
+    const { installOpenCode } = await import("../../cli/opencode.js");
+    const path = defaultConfigPath(tmpDir);
+    mkdirSync(join(tmpDir, ".config", "opencode"), { recursive: true });
+    const plugin = ["@other/legacy"];
+    const plugins = [{ package: "@other/similar", options: { allow: true } }];
+    writeFileSync(path, JSON.stringify({ plugin, plugins, theme: "dark" }));
+    expect((await installOpenCode({ homedir: tmpDir, hostMajor: 2 })).status).toBe("installed");
+    expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ plugin, plugins: [...plugins, "@rohirik/opencode-ltm@latest"], theme: "dark" });
+    expect((await installOpenCode({ homedir: tmpDir, hostMajor: 2 })).status).toBe("skipped");
+  });
+
+  it("recognizes a V2 object entry without replacing its settings", async () => {
+    const { installOpenCode } = await import("../../cli/opencode.js");
+    const path = defaultConfigPath(tmpDir);
+    mkdirSync(join(tmpDir, ".config", "opencode"), { recursive: true });
+    const before = JSON.stringify({ plugins: [{ package: "@rohirik/opencode-ltm@2.22.0", options: { custom: true } }] });
+    writeFileSync(path, before);
+    expect((await installOpenCode({ homedir: tmpDir, hostMajor: 2 })).status).toBe("skipped");
+    expect(readFileSync(path, "utf8")).toBe(before);
+  });
+
+  it("does not deploy Aegis agents, skills or plugins", async () => {
+    const { installOpenCode } = await import("../../cli/opencode.js");
+    expect((await installOpenCode({ homedir: tmpDir })).status).toBe("installed");
+    for (const dir of ["agents", "skills", "plugins"]) {
+      expect(existsSync(join(tmpDir, ".config", "opencode", dir))).toBe(false);
     }
-  }
-
-  it("skips when plugin is registered and components are already deployed", async () => {
-    const configDir = join(tmpDir, ".config", "opencode");
-    mkdirSync(configDir, { recursive: true });
-    writeFileSync(
-      join(configDir, "opencode.json"),
-      JSON.stringify({ plugin: ["@rohirik/opencode-ltm@latest"] }),
-      "utf8",
-    );
-    preDeployComponents(configDir);
-
-    const { installOpenCode } = await import("../../cli/opencode.js");
-    const result = await installOpenCode({ homedir: tmpDir });
-    expect(result.status).toBe("skipped");
   });
 
-  it("skips even if version differs (matches on substring @rohirik/opencode-ltm)", async () => {
-    const configDir = join(tmpDir, ".config", "opencode");
-    mkdirSync(configDir, { recursive: true });
-    writeFileSync(
-      join(configDir, "opencode.json"),
-      JSON.stringify({ plugin: ["@rohirik/opencode-ltm@2.0.0"] }),
-      "utf8",
-    );
-    preDeployComponents(configDir);
-
+  it.each(['{ "theme": ', '[]', '{"plugins": null}', '{"plugins": "custom"}'])("preserves unsupported configuration %s", async (before) => {
     const { installOpenCode } = await import("../../cli/opencode.js");
-    const result = await installOpenCode({ homedir: tmpDir });
-    expect(result.status).toBe("skipped");
+    const path = defaultConfigPath(tmpDir);
+    mkdirSync(join(tmpDir, ".config", "opencode"), { recursive: true });
+    writeFileSync(path, before);
+    expect((await installOpenCode({ homedir: tmpDir, hostMajor: 2 })).status).toBe("error");
+    expect(readFileSync(path, "utf8")).toBe(before);
   });
 
-  it("deploys agents, skills, and plugins from the bundled assets", async () => {
+  it("does not shadow commented JSONC with a newly created .json", async () => {
     const { installOpenCode } = await import("../../cli/opencode.js");
-    const result = await installOpenCode({ homedir: tmpDir });
-    expect(result.status).toBe("installed");
-
-    // Components co-locate with the resolved config.
-    const configDir = join(tmpDir, ".config", "opencode");
-
-    // The bundled assets ship an aegis agent, three skills, and an aegis plugin.
-    expect(existsSync(join(configDir, "agents", "aegis.md"))).toBe(true);
-    expect(existsSync(join(configDir, "skills", "AgentTrustBoundaries", "SKILL.md"))).toBe(true);
-    expect(existsSync(join(configDir, "plugins", "aegis.ts"))).toBe(true);
-    // Lockfiles and node_modules must never be copied into the user's config.
-    expect(existsSync(join(configDir, "skills", "node_modules"))).toBe(false);
+    const path = defaultConfigPath(tmpDir);
+    mkdirSync(join(tmpDir, ".config", "opencode"), { recursive: true });
+    const before = '{ /* theme */ "theme": "dark" }';
+    writeFileSync(path + "c", before);
+    expect((await installOpenCode({ homedir: tmpDir })).status).toBe("error");
+    expect(readFileSync(path + "c", "utf8")).toBe(before);
+    expect(existsSync(path)).toBe(false);
   });
 
   it("dryRun=true does not write any files", async () => {
