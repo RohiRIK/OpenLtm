@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.24.20] — 2026-12-15
+
+### Changed
+- Updated the core TypeScript toolchain to 7.0.2 and Graph to 6.0.3, keeping the Next.js 15 build and stylesheet checks working.
+
 ## [2.24.19] — 2026-12-15
 
 ### Security

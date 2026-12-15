@@ -21,7 +21,7 @@
         "name": "next"
       }
     ],
-    "baseUrl": ".",
+    "allowArbitraryExtensions": true,
     "paths": {
       "@/*": [
         "./*"
