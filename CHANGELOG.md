@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.24.17] — 2026-12-15
+
+### Changed
+- The package smoke test verifies OpenCode tool registration, context, and memory sharing with the installed CLI.
+
 ## [2.24.16] — 2026-12-15
 
 ### Changed

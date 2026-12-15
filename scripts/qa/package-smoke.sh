@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Exercise shipped core and Pi archives from a consumer directory, not
+# Exercise shipped core, Pi and OpenCode archives from a consumer directory, not
 # through workspace symlinks.
 set -euo pipefail
 
@@ -18,17 +18,19 @@ mkdir -p "$HOME" "$sandbox/app" "$LTM_DATA_DIR"
   mv -- "$sandbox/rohirik-openltm-core-$version.tgz" "$sandbox/openltm-core.tgz"
 )
 
-(
-  cd "$root/packages/adapter-pi"
-  cp package.json "$sandbox/pi-source-manifest.json"
+pack_adapter() (
+  cd "$root/packages/adapter-$1"
+  cp package.json "$sandbox/$1-source-manifest.json"
   npm pack --pack-destination "$sandbox" --silent
-  cmp package.json "$sandbox/pi-source-manifest.json"
-  mv -- "$sandbox/rohirik-pi-ltm-$version.tgz" "$sandbox/pi-ltm.tgz"
+  cmp package.json "$sandbox/$1-source-manifest.json"
+  mv -- "$sandbox/rohirik-$1-ltm-$version.tgz" "$sandbox/$1-ltm.tgz"
 )
+pack_adapter pi
+pack_adapter opencode
 
 cd "$sandbox/app"
-printf '%s\n' '{"name":"openltm-package-smoke","private":true,"dependencies":{"@rohirik/openltm-core":"file:../openltm-core.tgz","@rohirik/pi-ltm":"file:../pi-ltm.tgz"}}' > package.json
-# npm matches Pi's core dependency to the sibling tarball's version without
+printf '%s\n' '{"name":"openltm-package-smoke","private":true,"dependencies":{"@rohirik/openltm-core":"file:../openltm-core.tgz","@rohirik/pi-ltm":"file:../pi-ltm.tgz","@rohirik/opencode-ltm":"file:../opencode-ltm.tgz"}}' > package.json
+# npm matches the adapters' core dependencies to the sibling tarball's version without
 # requiring that the candidate version has already been published.
 npm install --omit=dev --ignore-scripts --no-audit --no-fund
 ltm=./node_modules/.bin/ltm
@@ -90,3 +92,51 @@ try {
 }
 console.log("Packed Pi loaded its manifest entry and recalled the CLI memory");
 JS
+
+# Exercise the published OpenCode V2 entry under Bun, as the host does.
+# The test supplies the registration callbacks, not a live model session.
+mkdir -p package-smoke/.git
+export OPENCODE_SMOKE_TEXT='OpenCode package smoke: the recovery plan lives in an amber folder.'
+timeout 60s bun --eval '
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+import plugin from "@rohirik/opencode-ltm";
+import { deriveProjectFromCwd, waitForInit } from "@rohirik/openltm-core";
+
+const adapter = createRequire(import.meta.url).resolve("@rohirik/opencode-ltm");
+assert.equal(createRequire(adapter).resolve("@rohirik/openltm-core"),
+  createRequire(import.meta.url).resolve("@rohirik/openltm-core"));
+await waitForInit();
+const directory = resolve("package-smoke");
+assert.equal(deriveProjectFromCwd(directory), "package-smoke");
+const tools = new Map(), hooks = new Map();
+const registration = { dispose: async () => {} };
+assert.equal(plugin.id, "openltm");
+await plugin.setup({
+  location: { directory },
+  tool: { transform: async edit => {
+    edit({ add: tool => tools.set(tool.name, tool) });
+    return registration;
+  } },
+  session: { hook: async (name, handler) => {
+    hooks.set(name, handler);
+    return registration;
+  } },
+});
+assert.ok(tools.has("ltm_recall") && tools.has("ltm_learn"));
+const recalled = await tools.get("ltm_recall").execute({
+  query: "inventory checklist cobalt binder", project: "package-smoke",
+});
+assert.ok(JSON.parse(recalled.content).some(item => item.content === process.env.SMOKE_TEXT));
+const context = { system: [] };
+await hooks.get("context")(context);
+assert.ok(context.system.some(part => part.text.includes(process.env.SMOKE_TEXT)));
+const learned = await tools.get("ltm_learn").execute({
+  content: process.env.OPENCODE_SMOKE_TEXT, title: "Recovery plan location", category: "pattern", project: "package-smoke",
+});
+assert.ok(Number.isInteger(JSON.parse(learned.content).id));
+'
+"$ltm" memory recall --query 'recovery plan amber folder' --project package-smoke --json \
+  | bun -e 'const hits=JSON.parse(await Bun.stdin.text()); if (!hits.some(m => m.content === process.env.OPENCODE_SMOKE_TEXT && m.project_scope === "package-smoke")) throw new Error("Packaged CLI did not find the memory written by OpenCode");'
+echo "Packed OpenCode registered its V2 tools, loaded context, and shared memory with the CLI"
