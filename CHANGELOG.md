@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.24.18] — 2026-12-15
+
+### Changed
+- Package smoke can check a local database upgrade from an explicitly selected published core version.
+
 ## [2.24.17] — 2026-12-15
 
 ### Changed

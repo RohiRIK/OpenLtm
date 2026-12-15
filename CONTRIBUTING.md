@@ -77,7 +77,7 @@ bun run typecheck
 
 Tests never touch your real `~/.claude`: a `bunfig.toml` preload refuses to run unless `HOME` is a temp dir. For a single file use `bun run test:isolated <path>` or `HOME=$(mktemp -d) bun test <path>`.
 
-Both must pass before a PR is reviewable. For changes to hooks, the MCP server, adapters or the graph app, also run `bun run qa:smoke` and `bun run qa:ui`; they exercise the real processes, not mocks. CI runs both the packaged-core smoke and the production Graph browser suite in the Linux check. To run the same Graph suite locally, use Node 24 and free ports 7331/7332:
+Both must pass before a PR is reviewable. For changes to hooks, the MCP server, adapters or the graph app, also run `bun run qa:smoke` and `bun run qa:ui`; they exercise the real processes, not mocks. CI runs the installed core and adapter package smoke and the production Graph browser suite in the Linux check. To run the same Graph suite locally, use Node 24 and free ports 7331/7332:
 
 ```bash
 (cd graph-app && bun install --frozen-lockfile && PLAYWRIGHT_BROWSERS_PATH=0 ./node_modules/.bin/playwright install chromium && NEXT_TELEMETRY_DISABLED=1 bun run build)
@@ -87,6 +87,9 @@ bun run qa:ui
 Set `PLAYWRIGHT_CHROMIUM` to the path to an existing browser if needed. For iterating on the dev server, the Playwright specs remain available via `bun run test:e2e`.
 
 ---
+
+Before promoting a candidate with storage or packaging changes, run `bash scripts/qa/package-smoke.sh --from-version MAJOR.MINOR.PATCH` with the current published stable version. This installs both versions in temporary directories and checks that the candidate can read an existing memory and the previous CLI can reopen the synthetic database after candidate writes. It does not use your actual database or guarantee rollback for every schema change.
+
 
 ## Pull requests
 

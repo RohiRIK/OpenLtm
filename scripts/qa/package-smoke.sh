@@ -3,6 +3,16 @@
 # through workspace symlinks.
 set -euo pipefail
 
+# Optional: exercise the upgrade from a specific already-published core.
+from_version=
+if (( $# != 0 )); then
+  if [[ $# != 2 || $1 != --from-version || ! $2 =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "Usage: $0 [--from-version MAJOR.MINOR.PATCH]" >&2
+    exit 2
+  fi
+  from_version=$2
+fi
+
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 sandbox=$(mktemp -d)
 trap 'rm -rf -- "$sandbox"' EXIT
@@ -12,6 +22,20 @@ export LTM_DB_PATH="$sandbox/data/memory.db" LTM_DATA_DIR="$sandbox/data" LTM_CO
 export LTM_EMBED_PROVIDER=disabled LTM_LLM_PROVIDER=disabled
 version=$(bun -e 'console.log(JSON.parse(await Bun.file(process.argv[1]).text()).version)' "$root/package.json")
 mkdir -p "$HOME" "$sandbox/app" "$LTM_DATA_DIR"
+if [[ -n "$from_version" ]]; then
+  mkdir "$sandbox/previous"
+  (
+    cd "$sandbox/previous"
+    printf '%s\n' '{"name":"openltm-upgrade-source","private":true}' > package.json
+    npm install --omit=dev --ignore-scripts --no-audit --no-fund "@rohirik/openltm-core@$from_version"
+  )
+  old_ltm="$sandbox/previous/node_modules/.bin/ltm"
+  test "$("$old_ltm" --version)" = "$from_version"
+  export UPGRADE_TEXT='Upgrade smoke: the cedar ledger tracks the warehouse inventory.'
+  export UPGRADE_ID
+  UPGRADE_ID=$("$old_ltm" memory learn "$UPGRADE_TEXT" --category pattern --project upgrade-smoke --json \
+    | bun -e 'const {id}=JSON.parse(await Bun.stdin.text()); if (!Number.isInteger(id)) throw new Error("Old CLI did not create a memory"); console.log(id);')
+fi
 (
   cd "$root/packages/openltm-core"
   npm pack --pack-destination "$sandbox" --ignore-scripts --silent
@@ -35,6 +59,10 @@ printf '%s\n' '{"name":"openltm-package-smoke","private":true,"dependencies":{"@
 npm install --omit=dev --ignore-scripts --no-audit --no-fund
 ltm=./node_modules/.bin/ltm
 test "$("$ltm" --version)" = "$version"
+if [[ -n "$from_version" ]]; then
+  "$ltm" memory recall --query 'cedar ledger warehouse inventory' --project upgrade-smoke --json \
+    | bun -e 'const hits=JSON.parse(await Bun.stdin.text()); if (!hits.some(m => m.id === Number(process.env.UPGRADE_ID) && m.content === process.env.UPGRADE_TEXT && m.project_scope === "upgrade-smoke")) throw new Error("Upgrade did not preserve the existing memory and scope");'
+fi
 
 # No config file exists on a fresh install: the installed loader must still
 # honor the environment preference, not silently report the default provider.
@@ -140,3 +168,9 @@ assert.ok(Number.isInteger(JSON.parse(learned.content).id));
 "$ltm" memory recall --query 'recovery plan amber folder' --project package-smoke --json \
   | bun -e 'const hits=JSON.parse(await Bun.stdin.text()); if (!hits.some(m => m.content === process.env.OPENCODE_SMOKE_TEXT && m.project_scope === "package-smoke")) throw new Error("Packaged CLI did not find the memory written by OpenCode");'
 echo "Packed OpenCode registered its V2 tools, loaded context, and shared memory with the CLI"
+
+if [[ -n "$from_version" ]]; then
+  "$old_ltm" memory recall --query 'inventory checklist cobalt binder' --project package-smoke --json \
+    | bun -e 'const hits=JSON.parse(await Bun.stdin.text()); if (!hits.some(m => m.content === process.env.SMOKE_TEXT && m.project_scope === "package-smoke")) throw new Error("Previous CLI could not reopen the candidate database and read the new smoke memory");'
+  echo "Upgrade from $from_version to $version and reopening with $from_version passed for the fixture"
+fi
