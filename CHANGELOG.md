@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.24.21] — 2026-12-15
+
+### Changed
+- The README illustrates how one project decision can be saved in one coding agent and recalled in another from the same local database.
+
 ## [2.24.20] — 2026-12-15
 
 ### Changed
