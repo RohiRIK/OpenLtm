@@ -12,12 +12,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/RohiRIK/OpenLtm/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/RohiRIK/OpenLtm/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/github/license/RohiRIK/OpenLtm?style=flat-square&color=4F46E5)](LICENSE)
 
-<a href="https://www.npmjs.com/package/@rohirik/openltm-core"><img alt="npm" src="https://img.shields.io/badge/npm-openltm--core-CB3837?style=for-the-badge&logo=npm&logoColor=white"></a>
-<a href="https://www.claudepluginhub.com/plugins/rohirik-openltm"><img alt="ClaudePluginHub" src="https://img.shields.io/badge/ClaudePluginHub-openltm-D97757?style=for-the-badge&logo=claude&logoColor=white"></a>
-<a href="https://clawhub.ai/rohirik/plugins/openclaw-ltm"><img alt="ClawHub" src="https://img.shields.io/badge/ClawHub-openclaw--ltm-E5484D?style=for-the-badge"></a>
-<a href="https://hermes-agent.nousresearch.com/docs/plugins/openltm"><img alt="Hermes plugin catalog" src="https://img.shields.io/badge/Hermes-plugin%20catalog-2563EB?style=for-the-badge"></a>
-<a href="https://pi.dev/packages/@rohirik/pi-ltm"><img alt="Pi package catalog" src="https://img.shields.io/badge/Pi-pi--ltm-0F766E?style=for-the-badge"></a>
-<a href="https://glama.ai/mcp/servers/RohiRIK/OpenLTM"><img alt="Glama MCP directory" src="https://img.shields.io/badge/Glama-MCP%20server-6D28D9?style=for-the-badge"></a>
+Available on: [npm](https://www.npmjs.com/package/@rohirik/openltm-core) · [ClaudePluginHub](https://www.claudepluginhub.com/plugins/rohirik-openltm) · [ClawHub](https://clawhub.ai/rohirik/plugins/openclaw-ltm) · [Hermes](https://hermes-agent.nousresearch.com/docs/plugins/openltm) · [Pi](https://pi.dev/packages/@rohirik/pi-ltm) · [Glama](https://glama.ai/mcp/servers/RohiRIK/OpenLTM)
 
 <img src="assets/demo.gif" alt="Terminal demo: memory learn stores a decision, a new shell starts, and memory recall finds it" width="820">
 
