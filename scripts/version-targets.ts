@@ -66,19 +66,7 @@ export const VERSION_TARGETS: VersionTarget[] = [
     // occurrence count covers both and cannot half-apply.
     patches: [{ ...versionJson("version fields"), expectedCount: 2 }],
   },
-  {
-    file: "README.md",
-    label: "README.md badge",
-    required: true,
-    patches: [
-      {
-        pattern: /version-[0-9]+\.[0-9]+\.[0-9]+-blue/g,
-        replace: (match, newVersion) => `version-${newVersion}-blue`,
-        extract: (match) => /version-([0-9]+\.[0-9]+\.[0-9]+)-blue/.exec(match)?.[1] ?? match,
-        describe: "version badge",
-      },
-    ],
-  },
+  // README.md has no version entry: its npm badge reads the published version from shields.io.
   {
     file: "docs/03-architecture.md",
     label: "docs/03-architecture.md",
