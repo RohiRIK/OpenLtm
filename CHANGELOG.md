@@ -1,8 +1,11 @@
 # Changelog
 
-## [2.24.18] — 2026-12-15
+## [2.24.19] — 2026-12-15
 
 This release includes the changes since 2.24.2.
+
+### Security
+- Updated the Graph dashboard to the Next.js 15.5.29 security backport without moving to Next.js 16.
 
 ### Fixed
 - Core and Hermes now apply memory visibility and project filters consistently.
