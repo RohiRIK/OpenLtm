@@ -54,11 +54,25 @@ The full feature list, in-session commands and configuration: [Reference](docs/r
 
 ```mermaid
 flowchart LR
-    A[Session starts] -->|project context + memory index| M[(openltm.db<br/>local SQLite)]
-    P[Each prompt<br/>in Claude Code] -->|up to 5 relevant memories| M
-    T[Agent tools<br/>learn / recall / forget] <--> M
-    E[Session ends] -->|summary to a file in learned/| F[learned/*.md]
-    E -.->|janitor, at most every 6h| M
+    subgraph W["Writes"]
+        direction TB
+        T1[Agent tools: learn]
+        J[Janitor at session end]
+    end
+    T1 --> M
+    J -.->|at most every 6h| M
+    M[(openltm.db<br/>local SQLite)]
+    M -->|project context<br/>+ memory index| R1[Session starts]
+    M -->|up to 5 memories| R2[Each prompt<br/>in Claude Code]
+    M -->|matching memories| R3[Agent tools: recall]
+    subgraph R["Reads"]
+        direction TB
+        R1
+        R2
+        R3
+    end
+    classDef db fill:#7C3AED22,stroke:#7C3AED,stroke-width:2px
+    class M db
 ```
 
 ## Documentation
