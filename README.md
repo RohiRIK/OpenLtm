@@ -8,9 +8,7 @@
 
 **Long-term memory for AI coding agents. Your memories live in one local SQLite database.**
 
-[![npm](https://img.shields.io/npm/v/@rohirik/openltm-core?style=flat-square&logo=npm&label=npm&color=7C3AED)](https://www.npmjs.com/package/@rohirik/openltm-core)
-[![CI](https://img.shields.io/github/actions/workflow/status/RohiRIK/OpenLtm/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/RohiRIK/OpenLtm/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/github/license/RohiRIK/OpenLtm?style=flat-square&color=4F46E5)](LICENSE)
+[![npm](https://img.shields.io/npm/v/@rohirik/openltm-core?style=flat-square&logo=npm&label=npm&color=7C3AED)](https://www.npmjs.com/package/@rohirik/openltm-core) [![CI](https://img.shields.io/github/actions/workflow/status/RohiRIK/OpenLtm/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/RohiRIK/OpenLtm/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/github/license/RohiRIK/OpenLtm?style=flat-square&color=4F46E5)](LICENSE)
 
 Available on: [npm](https://www.npmjs.com/package/@rohirik/openltm-core) · [ClaudePluginHub](https://www.claudepluginhub.com/plugins/rohirik-openltm) · [ClawHub](https://clawhub.ai/rohirik/plugins/openclaw-ltm) · [Hermes](https://hermes-agent.nousresearch.com/docs/plugins/openltm) · [Pi](https://pi.dev/packages/@rohirik/pi-ltm) · [Glama](https://glama.ai/mcp/servers/RohiRIK/OpenLTM)
 
