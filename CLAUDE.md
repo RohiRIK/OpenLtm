@@ -28,7 +28,8 @@ Every task follows this workflow:
 - `.claude-plugin/plugin.json`
 - `.claude-plugin/marketplace.json` → `metadata.version` **and** `plugins[0].version`
 - each `packages/*/package.json` (`openltm-core`, `adapter-opencode`, `adapter-pi`)
-- the version badge in `README.md`
+
+The README's npm badge updates itself from the registry; it is not a version source.
 
 `bun run bump <version>` updates most of these; `bun run verify-version` is the gate and fails if any are out of sync. Run it before committing. Also confirm `claude plugin validate .` passes.
 

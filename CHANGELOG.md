@@ -1,11 +1,23 @@
 # Changelog
 
-## [2.24.19] — 2026-12-15
+## [2.24.21] — 2026-12-15
 
-This release includes the changes since 2.24.2.
+### Changed
+- The README illustrates how one project decision can be saved in one coding agent and recalled in another from the same local database.
+
+## [2.24.20] — 2026-12-15
+
+### Changed
+- Updated the core TypeScript toolchain to 7.0.2 and Graph to 6.0.3, keeping the Next.js 15 build and stylesheet checks working.
+
+## [2.24.19] — 2026-12-15
 
 ### Security
 - Updated the Graph dashboard to the Next.js 15.5.29 security backport without moving to Next.js 16.
+
+## [2.24.18] — 2026-12-15
+
+This release includes the changes since 2.24.2.
 
 ### Fixed
 - Core and Hermes now apply memory visibility and project filters consistently.

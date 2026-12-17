@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="454" viewBox="0 0 1000 454" role="img" aria-labelledby="title desc">
+<title id="title">OpenLTM: One decision. Two sessions.</title>
+<desc id="desc">An example project decision saved by Claude Code and recalled later in OpenCode. Both sessions point to the same local openltm.db SQLite file.</desc>
+<defs><pattern id="paper" width="7" height="7" patternUnits="userSpaceOnUse"><path d="M0 0h.8v.8H0zM5 4h.65v.65H5z" fill="#312116" opacity=".17"/></pattern></defs>
+<rect x="1" y="1" width="998" height="452" rx="25" fill="#201d27" stroke="#60576d" stroke-width="2"/>
+<path d="M32 90h936" fill="none" stroke="#61586a" stroke-width="1.5"/>
+<g font-family="ui-monospace,Consolas,'Liberation Mono',monospace" font-size="25" font-weight="700">
+<text x="47" y="58" fill="#f5e2c5">Open<tspan fill="#cdb9f6">LTM</tspan></text>
+<text x="953" y="58" text-anchor="end" fill="#cdb9f6">PROJECT MEMORY</text>
+</g>
+<text x="47" y="167" fill="#f8eee6" font-family="Georgia,'Liberation Serif',serif" font-weight="700" font-size="67" letter-spacing="-1.9">One decision. Two sessions.</text>
+<path d="M67 218H934V390H67Z" fill="#100f15" opacity=".72" transform="translate(0 6)"/>
+<path d="M67 213H934V276a19 19 0 0 0 0 38v76H67v-76a19 19 0 0 0 0-38Z" fill="#f4d6a6"/>
+<path d="M67 213H934V276a19 19 0 0 0 0 38v76H67v-76a19 19 0 0 0 0-38Z" fill="url(#paper)"/>
+<path d="M92 268h818M92 339h818" fill="none" stroke="#775e46" stroke-width="1.6" stroke-dasharray="5 6"/>
+<g fill="#3a2a31" font-family="ui-monospace,Consolas,'Liberation Mono',monospace" font-weight="700">
+<text x="95" y="250" font-size="25">01  LEARNED</text>
+<text x="905" y="250" text-anchor="end" font-size="25">02  RECALLED</text>
+<path d="M327 242h340m-12-8 12 8-12 8" fill="none" stroke="#805d4a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="95" y="373" font-size="25">Claude Code</text>
+<text x="905" y="373" text-anchor="end" font-size="25">OpenCode</text>
+</g>
+<text x="498" y="319" text-anchor="middle" fill="#332532" font-family="Georgia,'Liberation Serif',serif" font-size="43" font-weight="700">“The nightly job reads the blue manifest.”</text>
+<rect x="396" y="351" width="204" height="33" rx="4" fill="#503b5e"/>
+<text x="498" y="375" fill="#f7eadc" text-anchor="middle" font-family="ui-monospace,Consolas,'Liberation Mono',monospace" font-size="23" font-weight="700">openltm.db</text>
+<text x="500" y="428" text-anchor="middle" fill="#cdb9f6" font-family="ui-monospace,Consolas,'Liberation Mono',monospace" font-size="22" font-weight="700" letter-spacing="1">SAME LOCAL SQLITE FILE</text>
+</svg>

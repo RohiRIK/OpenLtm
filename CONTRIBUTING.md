@@ -60,7 +60,8 @@ Every release must bump all of:
 2. `.claude-plugin/plugin.json`
 3. `.claude-plugin/marketplace.json` — **both** `metadata.version` and `plugins[0].version`
 4. each `packages/*/package.json`
-5. the version badge in `README.md`
+
+The README's npm badge updates itself from the registry, so it needs no edit.
 
 `bun run bump` does this for you; `bun run verify-version` fails CI if anything is out of sync. Run it before you push.
 
