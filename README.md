@@ -8,16 +8,9 @@
 
 **Long-term memory for AI coding agents. Your memories live in one local SQLite database.**
 
-[![npm](https://img.shields.io/npm/v/@rohirik/openltm-core?style=flat-square&logo=npm&label=npm&color=7C3AED)](https://www.npmjs.com/package/@rohirik/openltm-core)
-[![CI](https://img.shields.io/github/actions/workflow/status/RohiRIK/OpenLtm/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/RohiRIK/OpenLtm/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/github/license/RohiRIK/OpenLtm?style=flat-square&color=4F46E5)](LICENSE)
+[![npm](https://img.shields.io/npm/v/@rohirik/openltm-core?style=flat-square&logo=npm&label=npm&color=7C3AED)](https://www.npmjs.com/package/@rohirik/openltm-core) [![CI](https://img.shields.io/github/actions/workflow/status/RohiRIK/OpenLtm/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/RohiRIK/OpenLtm/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/github/license/RohiRIK/OpenLtm?style=flat-square&color=4F46E5)](LICENSE)
 
-<a href="https://www.npmjs.com/package/@rohirik/openltm-core"><img alt="npm" src="https://img.shields.io/badge/npm-openltm--core-CB3837?style=for-the-badge&logo=npm&logoColor=white"></a>
-<a href="https://www.claudepluginhub.com/plugins/rohirik-openltm"><img alt="ClaudePluginHub" src="https://img.shields.io/badge/ClaudePluginHub-openltm-D97757?style=for-the-badge&logo=claude&logoColor=white"></a>
-<a href="https://clawhub.ai/rohirik/plugins/openclaw-ltm"><img alt="ClawHub" src="https://img.shields.io/badge/ClawHub-openclaw--ltm-E5484D?style=for-the-badge"></a>
-<a href="https://hermes-agent.nousresearch.com/docs/plugins/openltm"><img alt="Hermes plugin catalog" src="https://img.shields.io/badge/Hermes-plugin%20catalog-2563EB?style=for-the-badge"></a>
-<a href="https://pi.dev/packages/@rohirik/pi-ltm"><img alt="Pi package catalog" src="https://img.shields.io/badge/Pi-pi--ltm-0F766E?style=for-the-badge"></a>
-<a href="https://glama.ai/mcp/servers/RohiRIK/OpenLTM"><img alt="Glama MCP directory" src="https://img.shields.io/badge/Glama-MCP%20server-6D28D9?style=for-the-badge"></a>
+Available on: [npm](https://www.npmjs.com/package/@rohirik/openltm-core) · [ClaudePluginHub](https://www.claudepluginhub.com/plugins/rohirik-openltm) · [ClawHub](https://clawhub.ai/rohirik/plugins/openclaw-ltm) · [Hermes](https://hermes-agent.nousresearch.com/docs/plugins/openltm) · [Pi](https://pi.dev/packages/@rohirik/pi-ltm) · [Glama](https://glama.ai/mcp/servers/RohiRIK/OpenLTM)
 
 <img src="assets/demo.gif" alt="Terminal demo: memory learn stores a decision, a new shell starts, and memory recall finds it" width="820">
 
@@ -59,11 +52,25 @@ The full feature list, in-session commands and configuration: [Reference](docs/r
 
 ```mermaid
 flowchart LR
-    A[Session starts] -->|project context + memory index| M[(openltm.db<br/>local SQLite)]
-    P[Each prompt<br/>in Claude Code] -->|up to 5 relevant memories| M
-    T[Agent tools<br/>learn / recall / forget] <--> M
-    E[Session ends] -->|summary to a file in learned/| F[learned/*.md]
-    E -.->|janitor, at most every 6h| M
+    subgraph W["Writes"]
+        direction TB
+        T1[Agent tools: learn]
+        J[Janitor at session end]
+    end
+    T1 --> M
+    J -.->|at most every 6h| M
+    M[(openltm.db<br/>local SQLite)]
+    M -->|project context<br/>+ memory index| R1[Session starts]
+    M -->|up to 5 memories| R2[Each prompt<br/>in Claude Code]
+    M -->|matching memories| R3[Agent tools: recall]
+    subgraph R["Reads"]
+        direction TB
+        R1
+        R2
+        R3
+    end
+    classDef db fill:#7C3AED22,stroke:#7C3AED,stroke-width:2px
+    class M db
 ```
 
 ## Documentation
