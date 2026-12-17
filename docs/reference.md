@@ -107,6 +107,40 @@ The full capability map, with source locations: [How it works](02-how-it-works.m
                openltm.db  (SQLite + FTS5 + sqlite-vec)
 ```
 
+### README diagram
+
+The "How it works" diagram in the top-level [README](../README.md#how-it-works) is shown as pre-rendered images, [`assets/how-it-works-light.svg`](../assets/how-it-works-light.svg) and [`assets/how-it-works-dark.svg`](../assets/how-it-works-dark.svg), because the GitHub mobile app shows Mermaid blocks as raw code. The source is kept here. After editing it, render both images again (light uses the `default` theme, dark uses `dark`), with SVG text labels instead of HTML labels:
+
+```bash
+npx @mermaid-js/mermaid-cli -i diagram.mmd -o assets/how-it-works-light.svg -t default -b transparent -c mermaid-svg.json
+npx @mermaid-js/mermaid-cli -i diagram.mmd -o assets/how-it-works-dark.svg -t dark -b transparent -c mermaid-svg.json
+```
+
+where `diagram.mmd` is the block below and `mermaid-svg.json` is `{"htmlLabels": false, "flowchart": {"htmlLabels": false}}`. Then add `xml:space="preserve"` to the root `<svg>` element so spaces between words survive every SVG renderer.
+
+```mermaid
+flowchart LR
+    subgraph W["Writes"]
+        direction TB
+        T1[Agent tools: learn]
+        J[Janitor at session end]
+    end
+    T1 --> M
+    J -.->|at most every 6h| M
+    M[(openltm.db<br/>local SQLite)]
+    M -->|project context<br/>+ memory index| R1[Session starts]
+    M -->|up to 5 memories| R2[Each prompt<br/>in Claude Code]
+    M -->|matching memories| R3[Agent tools: recall]
+    subgraph R["Reads"]
+        direction TB
+        R1
+        R2
+        R3
+    end
+    classDef db fill:#7C3AED22,stroke:#7C3AED,stroke-width:2px
+    class M db
+```
+
 Read [How it works](02-how-it-works.md) for the tour, [Hooks](06-hooks.md) for each lifecycle step and [Architecture](03-architecture.md) for the deep dive.
 
 ## Documentation map
