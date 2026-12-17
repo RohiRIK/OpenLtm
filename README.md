@@ -50,28 +50,14 @@ The full feature list, in-session commands and configuration: [Reference](docs/r
 
 ## How it works
 
-```mermaid
-flowchart LR
-    subgraph W["Writes"]
-        direction TB
-        T1[Agent tools: learn]
-        J[Janitor at session end]
-    end
-    T1 --> M
-    J -.->|at most every 6h| M
-    M[(openltm.db<br/>local SQLite)]
-    M -->|project context<br/>+ memory index| R1[Session starts]
-    M -->|up to 5 memories| R2[Each prompt<br/>in Claude Code]
-    M -->|matching memories| R3[Agent tools: recall]
-    subgraph R["Reads"]
-        direction TB
-        R1
-        R2
-        R3
-    end
-    classDef db fill:#7C3AED22,stroke:#7C3AED,stroke-width:2px
-    class M db
-```
+<!-- The diagram source is kept in docs/reference.md ("README diagram"), so it stays editable. -->
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/how-it-works-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/how-it-works-light.svg">
+  <img src="assets/how-it-works-light.svg" alt="How OpenLTM works: on the left, writes into the local SQLite database openltm.db come from the agent tool learn and from the janitor at session end (at most every 6h, dotted arrow). On the right, reads go out of the database: project context and a memory index when a session starts, up to 5 memories on each prompt in Claude Code, and matching memories for the agent tool recall." width="100%">
+</picture>
+</p>
 
 ## Documentation
 
