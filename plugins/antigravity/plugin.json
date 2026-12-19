@@ -1,0 +1,8 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "openltm",
+  "displayName": "OpenLTM",
+  "description": "Recall decisions and gotchas from one explicitly selected OpenLTM project.",
+  "version": "2.24.23",
+  "author": { "name": "RohiRIK" }
+}

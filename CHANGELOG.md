@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.24.23] — 2026-12-19
+
+### Added
+- Opt-in Antigravity CLI plugin for bounded, read-only recall from one selected project in an existing OpenLTM database. No hooks, transcript ingestion, embeddings, or automatic memory injection.
+
 ## [2.24.22] - 2026-12-18
 
 - Preview: local project briefs via `ltm memory context --brief`, with source IDs and separate stale/conflict reminders.
