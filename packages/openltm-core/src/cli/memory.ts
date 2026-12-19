@@ -14,6 +14,7 @@
  * Exit codes: 0 success · 1 usage error · 2 runtime/DB error.
  */
 import { learn, recall, forget, relate, getContextMerge, type MemoryCategory } from "../db.js";
+import { getProjectBrief, renderProjectBrief } from "./project-brief.js";
 import { waitForInit } from "../shared-db.js";
 import { MEMORY_ORIGINS, isMemoryOrigin, type MemoryOrigin } from "../origin.js";
 
@@ -93,6 +94,9 @@ export function parseMemoryArgs(argv: string[]): ParsedMemoryArgs | MemoryArgsEr
 
   const { flags, positional } = scanFlags(argv.slice(1));
   const json = flags["json"] === true;
+  if (flags["brief"] !== undefined && (command !== "context" || flags["brief"] !== true)) {
+    return { ok: false, error: "--brief is a bare flag for memory context" };
+  }
   // `learn` and `recall` take their text as positional words too
   // (`ltm memory recall docker rate limit`); elsewhere a stray word is a typo.
   const words = positional.length > 0 ? positional.join(" ") : undefined;
@@ -182,8 +186,10 @@ export function parseMemoryArgs(argv: string[]): ParsedMemoryArgs | MemoryArgsEr
 
     case "context": {
       const project = typeof flags["project"] === "string" ? flags["project"] : undefined;
-      if (!project) return { ok: false, error: "context: --project <name> is required" };
-      return { ok: true, command: "context", json, options: { project } };
+      if (!project?.trim()) return { ok: false, error: "context: --project <name> is required" };
+      return {
+        ok: true, command: "context", json, options: { project, ...(flags["brief"] ? { brief: 1 } : {}) },
+      };
     }
 
     default:
@@ -264,6 +270,10 @@ export async function runMemoryCommand(parsed: ParsedMemoryArgs): Promise<Memory
       }
 
       case "context": {
+        if (o["brief"]) {
+          const brief = getProjectBrief(o["project"] as string);
+          return { exitCode: 0, output: parsed.json ? JSON.stringify(brief) : renderProjectBrief(brief) };
+        }
         const result = getContextMerge(o["project"] as string);
         if (parsed.json) return { exitCode: 0, output: JSON.stringify(result) };
         const fmt = (m: { id: number; content: string }) => `  #${m.id} ${m.content.slice(0, 80)}`;
@@ -297,7 +307,7 @@ export function printMemoryHelp(): string {
     "             [--tags a,b] [--json]",
     "    forget   --id <n> [--reason <r>] [--json]",
     "    relate   --from <id> --to <id> --type <rel> [--json]",
-    "    context  --project <name> [--json]",
+    "    context  --project <name> [--brief] [--json]",
     "",
     `    categories: ${CATEGORIES.join(", ")}`,
     `    relations:  ${RELATIONSHIP_TYPES.join(", ")}`,

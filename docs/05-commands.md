@@ -147,3 +147,17 @@ Benchmark (repo checkout only): `bun run bench:locomo [-- --k 5 --convs 2 --sema
 - [Hooks](06-hooks.md) — the events that fire when commands are used
 - [MCP Tools](08-mcp-tools.md) — the underlying tool surface that the commands wrap
 - [Configuration](04-configuration.md) — `injectTopN`, `semanticFallback`, `autoRelate`
+
+### Local project brief (preview)
+
+`ltm memory context --project my-project --brief` shows the latest saved goal and
+progress, up to three exact-project memories, and up to two reminders to verify
+stale or explicitly contradictory memories. The IDs point back to the existing
+context rows or memories. Add `--json` for structured output.
+
+This view uses only existing local records, with no model, embeddings, or
+automatic injection. It does not write checkpoints, update recall counters,
+or infer which conflicting claim is correct. Global, private, hidden and
+workspace-/agent-bound memories are omitted; superseded and deprecated entries
+are not current. Manually saved project context is project-wide, not branch
+specific. The regular `memory context` output is unchanged without `--brief`.
