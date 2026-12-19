@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.24.24] - 2026-12-19
+
+### Changed
+- Align the root and core development Node.js types with Node 24, the version used in CI. The Bun runtime and Graph dependencies are unchanged.
+
 ## [2.24.22] - 2026-12-18
 
 - Preview: local project briefs via `ltm memory context --brief`, with source IDs and separate stale/conflict reminders.
