@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.24.22] - 2026-12-18
+
+- Preview: local project briefs via `ltm memory context --brief`, with source IDs and separate stale/conflict reminders.
+
 ## [2.24.21] — 2026-12-15
 
 ### Changed
