@@ -3,6 +3,6 @@
   "name": "openltm",
   "displayName": "OpenLTM",
   "description": "Recall decisions and gotchas from one explicitly selected OpenLTM project.",
-  "version": "2.24.23",
+  "version": "2.24.24",
   "author": { "name": "RohiRIK" }
 }
