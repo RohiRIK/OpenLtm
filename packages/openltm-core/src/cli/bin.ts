@@ -55,6 +55,7 @@ function printHelp(): void {
       "    hook --name <event>   Lifecycle hook entrypoint (SessionStart prefill,",
       "                          SessionEnd janitor-if-due, safe no-ops)",
       "    mcp-serve             Start the LTM MCP server (stdio)",
+      "    mcp-recall --project <p> --db <path>  Start a read-only single-project MCP server",
       "",
       "  If no target flags are given, agents are auto-detected.",
       "",
@@ -175,6 +176,12 @@ async function main(): Promise<void> {
       process.exit(1);
     }
     await runHook(hookName);
+    return;
+  }
+
+  if (argv[0] === "mcp-recall") {
+    const { startProjectRecall } = await import("../mcp/project-recall.js");
+    await startProjectRecall(argv.slice(1));
     return;
   }
 

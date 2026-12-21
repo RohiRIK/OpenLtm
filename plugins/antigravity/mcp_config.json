@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "memory": {
+      "command": "ltm",
+      "args": ["mcp-recall", "--project", "${OPENLTM_PROJECT}", "--db", "${OPENLTM_DB_PATH}"],
+      "variables": [
+        {
+          "name": "OPENLTM_PROJECT",
+          "title": "OpenLTM project",
+          "description": "The existing project scope to allow. Do not enter a path. Change this before switching projects."
+        },
+        {
+          "name": "OPENLTM_DB_PATH",
+          "title": "OpenLTM database",
+          "description": "The absolute path of the existing SQLite database, as shown by ltm doctor."
+        }
+      ]
+    }
+  }
+}

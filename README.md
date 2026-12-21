@@ -34,6 +34,7 @@ Restart Claude Code. The hooks wire themselves and the database is created on fi
 - **[Pi](packages/adapter-pi/README.md)** (experimental): `bunx @rohirik/openltm-core --pi`
 - **[OpenClaw](packages/adapter-openclaw/README.md)**: `openclaw plugins install clawhub:@rohirik/openclaw-ltm --accept-capabilities`
 - **[Hermes](docs/10-hermes-plugin.md)**: `hermes plugins install openltm`
+- **[Antigravity CLI (read-only project recall)](plugins/antigravity/README.md)**: local plugin
 - **[Any MCP host](docs/08-mcp-tools.md)**: `bunx @rohirik/openltm-core mcp-serve`
 - **[Shell, cron or CI](docs/05-commands.md)**: `bunx @rohirik/openltm-core memory recall --query "docker rate limit"`
 
