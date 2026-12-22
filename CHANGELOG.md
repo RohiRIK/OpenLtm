@@ -19,6 +19,7 @@
 
 ### Removed
 - Unused code: 27 Graph dashboard components and nine of their dependencies, the Gemini embedding prototype, superseded embedding clients, and unused helpers in core and hooks.
+- The unreferenced Aegis agent and skill files that shipped inside the core npm package.
 
 ## [2.24.24] - 2026-12-19
 
