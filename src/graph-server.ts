@@ -18,7 +18,7 @@ import {
   anthropicLLM,
   traverseGraph, buildReasoningContext,
   embedText, getSimilarMemoriesByVec, findSimilarMemories,
-  cohereEmbedding, geminiEmbedding, ollamaEmbedding, openaiEmbedding, openrouterEmbedding,
+  cohereEmbedding, geminiEmbedding, llamacppEmbedding, ollamaEmbedding, openaiEmbedding, openrouterEmbedding,
   migrateDb,
   startEmbeddingWorker, startJanitorScheduler,
   startLtmListener,
@@ -60,6 +60,7 @@ const PROVIDER_VERIFY_MAP: Record<string, { verify(): Promise<{ ok: boolean; err
   cohere: cohereEmbedding,
   openrouter: openrouterEmbedding,
   ollama: ollamaEmbedding,
+  llamacpp: llamacppEmbedding,
 };
 
 /** Fetch real model lists from each provider's API after successful key verification. */
@@ -72,7 +73,8 @@ async function fetchProviderModels(
   try {
     if (provider === "gemini") {
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models?key=${key}&pageSize=100`,
+        "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100",
+        { headers: { "x-goog-api-key": key } },
       );
       if (!res.ok) return empty;
       const data = (await res.json()) as {
@@ -97,23 +99,18 @@ async function fetchProviderModels(
       const ids = data.data.map((m) => m.id).sort();
       const embedModels = ids.filter((id) => id.startsWith("text-embedding"));
       const llmModels = ids.filter(
-        (id) => id.startsWith("gpt-") || id.startsWith("o1") || id.startsWith("o3") || id.startsWith("o4"),
+        (id) => /^(?:gpt-|o\d)/.test(id),
       );
       return { embedModels, llmModels };
     }
 
     if (provider === "anthropic") {
-      // Anthropic has no public model list API — return well-known models
-      return {
-        embedModels: [],
-        llmModels: [
-          "claude-haiku-4-5-20251001",
-          "claude-sonnet-4-6",
-          "claude-opus-4-6",
-          "claude-3-5-haiku-20241022",
-          "claude-3-5-sonnet-20241022",
-        ],
-      };
+      const res = await fetch("https://api.anthropic.com/v1/models?limit=100", {
+        headers: { "x-api-key": key, "anthropic-version": "2023-06-01" },
+      });
+      if (!res.ok) return empty;
+      const data = (await res.json()) as { data: Array<{ id: string }> };
+      return { embedModels: [], llmModels: data.data.map((m) => m.id) };
     }
 
     if (provider === "cohere") {
@@ -1040,18 +1037,18 @@ Bun.serve({
         llmProviders: ["gemini", "openai", "anthropic", "cohere", "openrouter", "ollama"],
         embedModels: {
           llamacpp: ["bge-m3", "bge-small-en-v1.5", "nomic-embed-text"],
-          gemini: ["text-embedding-004", "text-embedding-005", "gemini-embedding-exp-03-07"],
+          gemini: ["gemini-embedding-2", "gemini-embedding-001"],
           openai: ["text-embedding-3-small", "text-embedding-3-large", "text-embedding-ada-002"],
           cohere: ["embed-v4.0", "embed-multilingual-v3.0", "embed-english-v3.0"],
           openrouter: ["openai/text-embedding-3-small", "openai/text-embedding-3-large"],
           ollama: ["nomic-embed-text", "mxbai-embed-large", "all-minilm", "snowflake-arctic-embed"],
         },
         llmModels: {
-          gemini: ["gemini-2.0-flash", "gemini-2.5-pro", "gemini-2.5-flash", "gemini-1.5-flash"],
-          openai: ["gpt-4o-mini", "gpt-4o", "gpt-4.1", "gpt-4.1-mini"],
-          anthropic: ["claude-haiku-4-5-20251001", "claude-sonnet-4-6", "claude-opus-4-6"],
-          cohere: ["command-r-plus", "command-r", "command-a-03-2025"],
-          openrouter: ["google/gemini-2.0-flash-001", "openai/gpt-4o-mini", "meta-llama/llama-3.3-70b-instruct"],
+          gemini: ["gemini-3.1-flash-lite", "gemini-3.6-flash"],
+          openai: ["gpt-6-luna", "gpt-6.1-terra"],
+          anthropic: ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6"],
+          cohere: ["command-a-03-2025"],
+          openrouter: ["google/gemini-3.1-flash-lite", "meta-llama/llama-3.3-70b-instruct"],
           ollama: ["llama3.2", "llama3.1", "mistral", "phi4", "qwen2.5"],
         },
         defaults: SETTING_DEFAULTS,

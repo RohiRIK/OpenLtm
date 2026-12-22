@@ -31,7 +31,7 @@ export function buildTools(opts: { directory?: string } = {}): LtmTool[] {
   return [
     {
       name: "ltm_recall",
-      description: "Search long-term memories by query, category, or project scope. Call before starting any non-trivial task.",
+      description: "Search long-term memories by query, category, or project scope. Call before a non-trivial task or when it touches past decisions; skip for trivial edits.",
       options,
       input: {
         type: "object",

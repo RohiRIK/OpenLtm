@@ -17,23 +17,24 @@ Every task follows this workflow:
 1. **Plan** — Define requirements, check existing patterns with `recall`
 2. **Implement** — Write the code
 3. **Learn** — After any non-obvious decision, call `learn` to preserve it
-4. **Simplify** — Run `/simplify` to clean up the code
-5. **Verify** — Run `/verify` (tsc + lint + test + build)
+4. **Verify** — `bun run typecheck && bun run test && bun run verify-version`; after touching `hooks/src/GitCommit.ts` or `hooks/lib/llmExtract.ts`, also `bun run build:hooks`
 
-## Version Bump — MANDATORY
+## Version Bump
 
-**After EVERY fix, feature, or change that touches any file in this repo**, bump the version in **all** of these — they must match exactly:
+After any change to a file in this repo, bump the version in all of these; they must match exactly:
 
 - `package.json`
 - `.claude-plugin/plugin.json`
 - `.claude-plugin/marketplace.json` → `metadata.version` **and** `plugins[0].version`
-- each `packages/*/package.json` (`openltm-core`, `adapter-opencode`, `adapter-pi`)
+- each `packages/*/package.json` (`openltm-core`, `adapter-openclaw`, `adapter-opencode`, `adapter-pi`)
+- `hermes/openltm_hermes/plugin.yaml`
+- `plugins/antigravity/plugin.json`
 
 The README's npm badge updates itself from the registry; it is not a version source.
 
-`bun run bump <version>` updates most of these; `bun run verify-version` is the gate and fails if any are out of sync. Run it before committing. Also confirm `claude plugin validate .` passes.
+`bun run bump <version>` updates these; `bun run verify-version` is the gate and fails if any are out of sync. Run it before committing. Also confirm `claude plugin validate .` passes.
 
-**Why:** The Claude Code plugin marketplace detects new versions via `.claude-plugin/plugin.json`. If it is not bumped, "Update now" does nothing. Mismatched `packages/*` versions break the npm publish (the `workspace:*` → `^<version>` rewrite). Do not skip this even for one-line fixes.
+**Why:** The Claude Code plugin marketplace detects new versions via `.claude-plugin/plugin.json`. If it is not bumped, "Update now" does nothing. Mismatched `packages/*` versions break the npm publish (the `workspace:*` → `^<version>` rewrite). This holds for one-line fixes too.
 
 ## Release & Publish
 

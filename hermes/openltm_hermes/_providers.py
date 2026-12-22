@@ -1,7 +1,7 @@
 """_providers.py — Embedding providers for OpenLTM vector search.
 
 Supports:
-- Gemini (models/gemini-embedding-2, 768 dims) — Rohi's configured provider
+- Gemini (models/gemini-embedding-2, 768 dims)
 - OpenAI (text-embedding-3-small, 1536 dims)
 - Ollama (nomic-embed-text, 768 dims)
 - llama.cpp (bge-m3, 1024 dims by default; server vector determines dimensions)
@@ -19,29 +19,6 @@ import struct
 from typing import Optional
 
 logger = logging.getLogger(__name__)
-
-# Provider configs — each knows its env var, model, and dimensions
-PROVIDERS = {
-    "gemini": {
-        "env_var": "GEMINI_API_KEY",
-        "model": "models/gemini-embedding-2",
-        "dims": 768,
-        "config_file": "mem0.json",
-        "config_key": "llm_api_key",
-    },
-    "openai": {
-        "env_var": "OPENAI_API_KEY",
-        "model": "text-embedding-3-small",
-        "dims": 1536,
-    },
-    "ollama": {
-        "env_var": None,
-        "model": "nomic-embed-text",
-        "dims": 768,
-        "base_url": "http://localhost:11434",
-    },
-}
-
 
 class EmbeddingProvider:
     """Base embedding provider.
@@ -99,8 +76,8 @@ class EmbeddingProvider:
 class GeminiProvider(EmbeddingProvider):
     """Gemini embedding provider via REST API.
 
-    Uses Authorization header (Bearer) for API key instead of query string
-    to prevent key leakage via URL logs/proxies.
+    The key goes in the x-goog-api-key header, not the query string, so it
+    never lands in URL logs or proxies.
     """
 
     def __init__(self, api_key: str):
@@ -114,13 +91,15 @@ class GeminiProvider(EmbeddingProvider):
             payload = json.dumps({
                 "model": self.model,
                 "content": {"parts": [{"text": text}]},
+                # The model defaults to 3072; the declared size is self.dims.
+                "outputDimensionality": self.dims,
             }).encode()
             req = urllib.request.Request(
                 url,
                 data=payload,
                 headers={
                     "Content-Type": "application/json",
-                    "Authorization": f"Bearer {self._api_key}",
+                    "x-goog-api-key": self._api_key,
                 },
             )
             with urllib.request.urlopen(req, timeout=10) as resp:

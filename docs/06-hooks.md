@@ -36,7 +36,7 @@ Adds project context and LTM memories to each new context window. Behaviour depe
 
 | `source` | Behaviour |
 |---|---|
-| `startup` | Resets the tool counter, auto-onboards once (`onboarded.flag`), and for a new project registers it and asks whether to create context files. |
+| `startup` | Resets the tool counter, auto-onboards once (`onboarded.flag`), and for a new project registers it and suggests recording its goal with `context_add`. |
 | `clear` | Resets the tool counter; may show the new-project prompt; never onboards. |
 | `resume` | Injects context with no prompts. |
 | `compact` | Leads with the PreCompact snapshot and does not rebuild it from the DB. |

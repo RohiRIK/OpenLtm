@@ -44,12 +44,12 @@ export interface ChatMessage {
 /** Input for LLM chat completion. */
 export interface ChatInput {
   messages: ChatMessage[];
-  /** Max tokens to generate. */
+  /** Size of the visible answer; providers add room for reasoning on top. */
   maxTokens?: number;
-  /** Temperature (0.0 = deterministic, 1.0 = creative). */
-  temperature?: number;
-  /** If true, expect JSON output. */
+  /** If true, expect JSON output (read it with parseJsonOutput). */
   jsonMode?: boolean;
+  /** Aborts the request. */
+  signal?: AbortSignal;
 }
 
 /** Result from LLM chat completion. */
@@ -120,11 +120,11 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   [SETTING_KEYS.EMBED_PROVIDER]: "llamacpp",
   [SETTING_KEYS.LLM_PROVIDER]: "ollama",
   [SETTING_KEYS.GEMINI_API_KEY]: "",
-  [SETTING_KEYS.GEMINI_EMBED_MODEL]: "text-embedding-004",
-  [SETTING_KEYS.GEMINI_LLM_MODEL]: "gemini-2.0-flash",
+  [SETTING_KEYS.GEMINI_EMBED_MODEL]: "gemini-embedding-2",
+  [SETTING_KEYS.GEMINI_LLM_MODEL]: "gemini-3.1-flash-lite",
   [SETTING_KEYS.OPENROUTER_API_KEY]: "",
   [SETTING_KEYS.OPENROUTER_EMBED_MODEL]: "openai/text-embedding-3-small",
-  [SETTING_KEYS.OPENROUTER_LLM_MODEL]: "google/gemini-2.0-flash-001",
+  [SETTING_KEYS.OPENROUTER_LLM_MODEL]: "google/gemini-3.1-flash-lite",
   [SETTING_KEYS.OLLAMA_BASE_URL]: "http://localhost:11434",
   [SETTING_KEYS.OLLAMA_EMBED_MODEL]: "nomic-embed-text",
   [SETTING_KEYS.OLLAMA_LLM_MODEL]: "llama3.2",
@@ -132,12 +132,12 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   [SETTING_KEYS.LLAMACPP_EMBED_MODEL]: "bge-m3",
   [SETTING_KEYS.OPENAI_API_KEY]: "",
   [SETTING_KEYS.OPENAI_EMBED_MODEL]: "text-embedding-3-small",
-  [SETTING_KEYS.OPENAI_LLM_MODEL]: "gpt-4o-mini",
+  [SETTING_KEYS.OPENAI_LLM_MODEL]: "gpt-6-luna",
   [SETTING_KEYS.ANTHROPIC_API_KEY]: "",
-  [SETTING_KEYS.ANTHROPIC_LLM_MODEL]: "claude-haiku-4-5-20251001",
+  [SETTING_KEYS.ANTHROPIC_LLM_MODEL]: "claude-haiku-5-5",
   [SETTING_KEYS.COHERE_API_KEY]: "",
   [SETTING_KEYS.COHERE_EMBED_MODEL]: "embed-v4.0",
-  [SETTING_KEYS.COHERE_LLM_MODEL]: "command-r-plus",
+  [SETTING_KEYS.COHERE_LLM_MODEL]: "command-a-03-2025",
   [SETTING_KEYS.DECAY_GRACE_DAYS]: "30",
   [SETTING_KEYS.DECAY_RATE]: "0.02",
   [SETTING_KEYS.DECAY_MIN_CONFIDENCE]: "0.2",

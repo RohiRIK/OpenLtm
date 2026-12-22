@@ -58,11 +58,6 @@ function resolveVersion(arg: string): string {
 
 const newVersion = resolveVersion(process.argv[2] ?? usage());
 
-if (newVersion === currentVersion()) {
-  console.error(`Already at ${newVersion} — nothing to do.`);
-  process.exit(1);
-}
-
 let updatedOccurrences = 0;
 let missingFiles = 0;
 
@@ -119,7 +114,7 @@ console.log(
 );
 
 if (updatedOccurrences === 0) {
-  console.error("Nothing was updated.");
+  console.error(`Every target is already at ${newVersion} — nothing to do.`);
   process.exit(1);
 }
 

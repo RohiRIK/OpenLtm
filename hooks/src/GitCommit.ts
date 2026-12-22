@@ -21,7 +21,9 @@ import { readConfigSync } from "../../src/config.js";
 import type { Config } from "../../src/config.js";
 
 const PLUGIN_ROOT = process.env.CLAUDE_PLUGIN_ROOT ?? join(CLAUDE_DIR, "plugins", "ltm");
-const MAX_DIFF_CHARS = 4000;
+const MAX_DIFF_CHARS = { local: 4_000, cloud: 40_000 };
+/** Lockfile diffs run to megabytes; spawnSync would otherwise fail at 1 MB. */
+const GIT_MAX_BUFFER = 64 * 1024 * 1024;
 
 // ── Git helpers ───────────────────────────────────────────────────────────────
 
@@ -33,7 +35,7 @@ function getProjectRoot(): string {
 }
 
 function runGit(args: string[], cwd: string): string {
-  const result = spawnSync("git", args, { cwd, encoding: "utf-8", env: process.env });
+  const result = spawnSync("git", args, { cwd, encoding: "utf-8", env: process.env, maxBuffer: GIT_MAX_BUFFER });
   return result.stdout?.trim() ?? "";
 }
 
@@ -45,10 +47,9 @@ function getCommitMeta(cwd: string): { hash: string; message: string; files: str
   return { hash, message, files };
 }
 
-function getDiffText(cwd: string, maxChars: number): string {
+function getDiffText(cwd: string): string {
   const diff = runGit(["diff", "HEAD~1", "HEAD", "--unified=3", "--no-color"], cwd);
-  if (!diff) return runGit(["show", "--unified=3", "--no-color", "HEAD"], cwd).slice(0, maxChars);
-  return diff.length > maxChars ? diff.slice(0, maxChars) : diff;
+  return diff || runGit(["show", "--unified=3", "--no-color", "HEAD"], cwd);
 }
 
 function matchesPattern(filename: string, pattern: string): boolean {
@@ -85,11 +86,11 @@ async function runExtract(payload: {
   files: string[];
   projectName: string;
 }): Promise<void> {
-  const { extractAndLearn } = await import("../lib/llmExtract.js");
+  const { extractAndLearn, extractionInputLimit } = await import("../lib/llmExtract.js");
 
   const preamble = `Git commit: ${payload.commitMsg}\nFiles changed: ${payload.files.slice(0, 5).join(", ")}`;
 
-  await extractAndLearn(payload.diff, payload.projectName, {
+  await extractAndLearn(payload.diff.slice(0, extractionInputLimit(MAX_DIFF_CHARS)), payload.projectName, {
     source: `git-commit:${payload.hash}`,
     tags: payload.files.slice(0, 5),
     preamble,
@@ -145,8 +146,8 @@ async function main(): Promise<void> {
     const ignorePatterns = cfg.ltm?.gitLearnIgnorePatterns ?? ["package-lock.json", "*.lock", "dist/", ".min.js"];
     const minDiffChars = cfg.ltm?.gitLearnMinDiffChars ?? 200;
 
-    let diff = getDiffText(projectRoot, MAX_DIFF_CHARS);
-    diff = applyIgnorePatterns(diff, ignorePatterns);
+    // Drop ignored files before the cap, or one lockfile uses up the whole budget.
+    const diff = applyIgnorePatterns(getDiffText(projectRoot), ignorePatterns).slice(0, MAX_DIFF_CHARS.cloud);
 
     if (diff.length < minDiffChars) process.exit(0);
 

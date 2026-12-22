@@ -108,23 +108,3 @@ export function logEvent(
     // event logging failure is non-fatal
   }
 }
-
-/**
- * Convenience: wrap an async hook body with timing + error logging.
- * Always re-throws so the hook's exit code is preserved.
- */
-export async function runWithLogging(
-  hook: string,
-  fn: () => Promise<void>,
-): Promise<void> {
-  const start = Date.now();
-  try {
-    await fn();
-    // only log info for hooks that complete — avoids noise on every run
-  } catch (err) {
-    const durationMs = Date.now() - start;
-    const detail = err instanceof Error ? err.stack ?? err.message : String(err);
-    logHook(hook, "error", "Unhandled exception", detail, durationMs);
-    throw err;
-  }
-}

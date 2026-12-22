@@ -9,7 +9,8 @@ import { scrubForProvider } from "../secretsScrubber.js";
 import { hasPrivateTag } from "../privacy.js";
 import { llamaCppModel, LLAMACPP_DEFAULT_DIM } from "../providers/llamacpp.js";
 import { cohereEmbedding } from "./providers/cohere.js";
-import { geminiEmbedding } from "./providers/gemini.js";
+import { geminiEmbedding, getEmbedModel as geminiEmbedModel } from "./providers/gemini.js";
+import { GEMINI_EMBED_DIM } from "../providers/gemini.js";
 import { ollamaEmbedding } from "./providers/ollama.js";
 import { llamacppEmbedding } from "./providers/llamacpp.js";
 import { openaiEmbedding } from "./providers/openai.js";
@@ -110,7 +111,10 @@ export async function embedMissingMemories(
   // so a Gemini install does not mix 768-d vectors with bge-m3.
   const missingIds = provider.name === "llamacpp"
     ? listMemoryIdsNeedingEmbedding(db, llamaCppModel(), LLAMACPP_DEFAULT_DIM, 10_000)
-    : listMemoryIdsMissingEmbedding(db, 10_000);
+    // Gemini too: its previous default model was shut down, so old vectors match no query.
+    : provider.name === "gemini"
+      ? listMemoryIdsNeedingEmbedding(db, geminiEmbedModel(), GEMINI_EMBED_DIM, 10_000)
+      : listMemoryIdsMissingEmbedding(db, 10_000);
   if (missingIds.length === 0) return 0;
 
   // Fetch content for missing IDs in one query

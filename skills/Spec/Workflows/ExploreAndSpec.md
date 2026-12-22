@@ -4,17 +4,15 @@ Ground the spec in existing code and prior decisions before writing a single req
 
 Tool names and the full ritual: the **Ltm** skill ([../../Ltm/SKILL.md](../../Ltm/SKILL.md)). Short version below.
 
-## Thinking Pass (interleaved)
+## Gather context
 
-Start an extended thinking pass. During thinking, interleave tool calls rather than gathering sequentially:
+Collect what constrains the feature. Independent lookups can run in parallel:
 
-- `mcp__plugin_openltm_memory__recall` with the feature topic — surfaces prior architecture decisions, gotchas, and patterns while reasoning is still forming. Use a natural-language query, not bare keywords.
+- `mcp__plugin_openltm_memory__recall` with the feature topic — surfaces prior architecture decisions, gotchas, and patterns. Use a natural-language query, not bare keywords.
 - `mcp__plugin_openltm_memory__context` (project defaults to the current one) — restores the project's high-importance memories; skip it if SessionStart already injected them. `mcp__plugin_openltm_memory__context_items` adds the project goal, decisions, and gotchas.
 - Read / Grep / Glob for codebase exploration — find existing files, types, and patterns the new code must conform to.
 
-Let each tool result shape the next question rather than gathering everything up front. The goal is one coherent thinking pass that produces grounded constraints.
-
-Record from thinking:
+Stop when you can state:
 - Prior architecture decisions and known gotchas (from recall / context)
 - Existing files and modules the feature must integrate with
 - Types and interfaces that constrain implementation

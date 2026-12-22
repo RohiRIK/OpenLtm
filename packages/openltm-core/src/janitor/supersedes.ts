@@ -51,73 +51,6 @@ export function supersede(
   })();
 }
 
-export function getSupersededChain(
-  memoryId: number,
-): Array<{ id: number; content: string; created_at: string }> {
-  const db = getDb();
-  const chain: Array<{ id: number; content: string; created_at: string }> = [];
-  const visited = new Set<number>();
-  const queue = [memoryId];
-
-  while (queue.length > 0) {
-    const currentId = queue.shift()!;
-    if (visited.has(currentId)) continue;
-    visited.add(currentId);
-
-    const superseded = db.query(
-      `SELECT m.id, m.content, m.created_at
-       FROM memories m
-       JOIN memory_relations r ON r.target_memory_id = m.id
-       WHERE r.source_memory_id = ? AND r.relationship_type = 'supersedes'`
-    ).all(currentId) as typeof chain;
-
-    for (const s of superseded) {
-      chain.push(s);
-      queue.push(s.id);
-    }
-  }
-
-  return chain;
-}
-
-export function getSupersededBy(
-  memoryId: number,
-): { id: number; content: string } | null {
-  const db = getDb();
-  return db.query(
-    `SELECT m.id, m.content
-     FROM memories m
-     JOIN memory_relations r ON r.source_memory_id = m.id
-     WHERE r.target_memory_id = ? AND r.relationship_type = 'supersedes'
-     LIMIT 1`
-  ).get(memoryId)  as { id: number; content: string } | null ?? null;
-}
-
-export function unsupersede(newId: number, oldId: number): void {
-  const db = getDb();
-
-  db.transaction(() => {
-    db.run(
-      `DELETE FROM memory_relations
-       WHERE source_memory_id = ? AND target_memory_id = ? AND relationship_type = 'supersedes'`,
-      [newId, oldId],
-    );
-
-    const stillSuperseded = db.query(
-      `SELECT COUNT(*) as cnt FROM memory_relations
-       WHERE target_memory_id = ? AND relationship_type = 'supersedes'`
-    ).get(oldId) as { cnt: number } | undefined;
-
-    if ((stillSuperseded?.cnt ?? 0) === 0) {
-      db.run(
-        `UPDATE memories SET status = 'active', superseded_by = NULL, superseded_at = NULL, supersede_kind = NULL
-         WHERE id = ? AND status = 'superseded'`,
-        [oldId],
-      );
-    }
-  })();
-}
-
 // ============================================================
 // Contradiction detection
 // ============================================================
@@ -236,11 +169,6 @@ export function stageContradictions(contradictions: Contradiction[]): number {
   }
 
   return staged;
-}
-
-/** @deprecated Use stageContradictions — auto-apply is forbidden. */
-export function applyContradictions(contradictions: Contradiction[]): number {
-  return stageContradictions(contradictions);
 }
 
 export interface StagedConflict {

@@ -20,83 +20,70 @@ const LEARN_ITEMS: Array<{ key: "decisions" | "gotchas" | "patterns"; category: 
   { key: "patterns",  category: "pattern",       importance: 3 },
 ];
 
+/** Input cap in characters: local models run with small context windows, cloud models do not. */
+export function extractionInputLimit(limits: { local: number; cloud: number }): number {
+  return getLlmConfig()?.provider === "ollama" ? limits.local : limits.cloud;
+}
+
 export interface ExtractOptions {
   source: string;
   tags?: string[];
-  sessionId?: string;
   preamble?: string;
 }
 
-/** Returns the progress string if extracted, or undefined. */
+type Learning = Omit<MemoryProposal, "source"> & { category: MemoryCategory };
+
+/** One LLM pass over `text`. Null when no provider is configured, the call fails, or the reply is not JSON. */
+async function requestLearnings(
+  text: string,
+  preamble: string | undefined,
+): Promise<{ learnings: Learning[]; progress: string | undefined } | null> {
+  const cfg = getLlmConfig();
+  if (!cfg) return null;
+
+  const input = preamble ? `${preamble}\n\n${text}` : text;
+  const raw = await callLlm(cfg, input, { systemPrompt: SYSTEM_PROMPT, maxTokens: 800, raw: true });
+  if (!raw) return null;
+
+  let extracted: Partial<Record<"decisions" | "gotchas" | "patterns", unknown>> & { progress?: unknown };
+  try {
+    extracted = JSON.parse(raw.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "").trim());
+  } catch {
+    return null; // silent: non-JSON reply means no learnings
+  }
+
+  const learnings: Learning[] = [];
+  for (const { key, category, importance } of LEARN_ITEMS) {
+    const items = extracted[key];
+    if (!Array.isArray(items)) continue;
+    for (const item of items.slice(0, 5)) {
+      if (typeof item === "string" && item.length > 10) learnings.push({ content: item, category, importance });
+    }
+  }
+  const { progress } = extracted;
+  return { learnings, progress: typeof progress === "string" && progress.length > 5 ? progress : undefined };
+}
+
+/** Stores what the LLM extracted. Returns the progress string if there was one. */
 export async function extractAndLearn(
   text: string,
   projectName: string,
   opts: ExtractOptions,
 ): Promise<string | undefined> {
-  const cfg = getLlmConfig();
-  if (!cfg) return;
-
-  const input = opts.preamble ? `${opts.preamble}\n\n${text}` : text;
-
-  const raw = await callLlm(cfg, input, { systemPrompt: SYSTEM_PROMPT, maxTokens: 800, raw: true });
-  if (!raw) return;
-
-  let extracted: { decisions: string[]; gotchas: string[]; patterns: string[]; progress: string };
-  try {
-    extracted = JSON.parse(raw.replace(/^```json\s*/i, "").replace(/```\s*$/, "").trim());
-  } catch {
-    return undefined; // silent: LLM returned non-JSON; caller treats undefined as no learnings
+  const result = await requestLearnings(text, opts.preamble);
+  if (!result) return undefined;
+  for (const item of result.learnings) {
+    learn({ ...item, project_scope: projectName, source: opts.source, tags: opts.tags, skipExport: true });
   }
-
-  for (const { key, category, importance } of LEARN_ITEMS) {
-    for (const item of ((extracted[key] as string[]) ?? []).slice(0, 5)) {
-      if (item.length > 10) {
-        learn({
-          content: item,
-          category,
-          importance,
-          project_scope: projectName,
-          source: opts.source,
-          tags: opts.tags,
-          skipExport: true,
-        });
-      }
-    }
-  }
-
-  return extracted.progress?.length > 5 ? extracted.progress : undefined;
+  return result.progress;
 }
 
 /** Returns memory proposals without writing to the DB. Caller decides what to persist. */
 export async function extractProposals(
   text: string,
-  projectName: string,
   opts: ExtractOptions,
 ): Promise<{ proposals: MemoryProposal[]; progress: string | undefined }> {
-  const cfg = getLlmConfig();
-  if (!cfg) return { proposals: [], progress: undefined };
-
-  const input = opts.preamble ? `${opts.preamble}\n\n${text}` : text;
-
-  const raw = await callLlm(cfg, input, { systemPrompt: SYSTEM_PROMPT, maxTokens: 800, raw: true });
-  if (!raw) return { proposals: [], progress: undefined };
-
-  let extracted: { decisions: string[]; gotchas: string[]; patterns: string[]; progress: string };
-  try {
-    extracted = JSON.parse(raw.replace(/^```json\s*/i, "").replace(/```\s*$/, "").trim());
-  } catch {
-    return { proposals: [], progress: undefined }; // silent: same as extractAndLearn — non-JSON LLM response
-  }
-
-  const proposals: MemoryProposal[] = [];
-  for (const { key, category, importance } of LEARN_ITEMS) {
-    for (const item of ((extracted[key] as string[]) ?? []).slice(0, 5)) {
-      if (item.length > 10) {
-        proposals.push({ content: item, category, importance, source: opts.source });
-      }
-    }
-  }
-
-  const progress = extracted.progress?.length > 5 ? extracted.progress : undefined;
-  return { proposals, progress };
+  const result = await requestLearnings(text, opts.preamble);
+  if (!result) return { proposals: [], progress: undefined };
+  return { proposals: result.learnings.map((item) => ({ ...item, source: opts.source })), progress: result.progress };
 }
