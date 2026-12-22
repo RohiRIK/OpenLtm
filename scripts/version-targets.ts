@@ -66,6 +66,12 @@ export const VERSION_TARGETS: VersionTarget[] = [
     // occurrence count covers both and cannot half-apply.
     patches: [{ ...versionJson("version fields"), expectedCount: 2 }],
   },
+  {
+    file: "plugins/antigravity/plugin.json",
+    label: "Antigravity plugin.json",
+    required: true,
+    patches: [versionJson("version field")],
+  },
   // README.md has no version entry: its npm badge reads the published version from shields.io.
   {
     file: "docs/03-architecture.md",

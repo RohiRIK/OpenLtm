@@ -28,6 +28,7 @@ After any change to a file in this repo, bump the version in all of these; they 
 - `.claude-plugin/marketplace.json` → `metadata.version` **and** `plugins[0].version`
 - each `packages/*/package.json` (`openltm-core`, `adapter-openclaw`, `adapter-opencode`, `adapter-pi`)
 - `hermes/openltm_hermes/plugin.yaml`
+- `plugins/antigravity/plugin.json`
 
 The README's npm badge updates itself from the registry; it is not a version source.
 

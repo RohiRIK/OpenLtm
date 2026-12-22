@@ -10,6 +10,7 @@
 - Gemini API keys are sent in a header instead of the URL. The Hermes Gemini provider used a header Google does not accept for API keys, and stored 3072-dimension vectors as 768.
 - The dashboard can verify a llama.cpp server, and lists Anthropic models from the API.
 - `MemoryReview` pre-approves the `stale` tool it depends on.
+- `bun run bump <version>` realigns the remaining files when `package.json` already has that version.
 
 ### Changed
 - SessionStart injects one short recall/learn directive instead of two overlapping ones, and no longer offers to create Markdown context files that the database replaced.
@@ -18,6 +19,20 @@
 
 ### Removed
 - Unused code: 27 Graph dashboard components and nine of their dependencies, the Gemini embedding prototype, superseded embedding clients, and unused helpers in core and hooks.
+
+## [2.24.24] - 2026-12-19
+
+### Changed
+- Align the root and core development Node.js types with Node 24, the version used in CI. The Bun runtime and Graph dependencies are unchanged.
+
+## [2.24.23] — 2026-12-19
+
+### Added
+- Opt-in Antigravity CLI plugin for bounded, read-only recall from one selected project in an existing OpenLTM database. No hooks, transcript ingestion, embeddings, or automatic memory injection.
+
+## [2.24.22] - 2026-12-18
+
+- Preview: local project briefs via `ltm memory context --brief`, with source IDs and separate stale/conflict reminders.
 
 ## [2.24.21] — 2026-12-15
 
