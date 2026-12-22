@@ -136,15 +136,24 @@ export async function backupDb(now: Date = new Date(), source?: Database): Promi
   }
 }
 
+/** Matches only the names backupDb() itself writes: <db filename>.bak-<ISO ts>[-<n>]. */
+export function backupNamePattern(dbPath: string): RegExp {
+  const escaped = basename(dbPath).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`^${escaped}\\.bak-(\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}-\\d{3}Z)(?:-(\\d+))?$`);
+}
+
+/** Backups kept when LTM_BACKUP_RETENTION is unset: about a work week of daily ones. */
+export const DEFAULT_BACKUP_RETENTION = 5;
+
 /**
- * Read the default backup retention count from `LTM_BACKUP_RETENTION` env var.
- * Falls back to 1. Negative or non-numeric values also default to 1.
+ * Read the backup retention count from the `LTM_BACKUP_RETENTION` env var.
+ * Unset, negative or non-numeric values mean DEFAULT_BACKUP_RETENTION.
  */
 export function getRetentionDefault(): number {
   const env = process.env["LTM_BACKUP_RETENTION"];
-  if (!env) return 1;
+  if (!env) return DEFAULT_BACKUP_RETENTION;
   const n = parseInt(env, 10);
-  if (Number.isNaN(n) || n < 0) return 1;
+  if (Number.isNaN(n) || n < 0) return DEFAULT_BACKUP_RETENTION;
   return n;
 }
 
@@ -191,13 +200,9 @@ export async function enforceRetention(
     return result;
   }
 
-  // Only files backupDb() itself names: <db filename>.bak-<ISO ts>[-<n>].
-  // Anything else that merely shares the prefix (user notes, symlinks, dirs)
-  // is never touched and never counted.
-  const escaped = basename(dbPath).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const backupRe = new RegExp(
-    `^${escaped}\\.bak-(\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}-\\d{3}Z)(?:-(\\d+))?$`,
-  );
+  // Anything that merely shares the prefix (user notes, symlinks, dirs) is
+  // never touched and never counted.
+  const backupRe = backupNamePattern(dbPath);
   const candidates: Array<{ name: string; ts: string; suffix: number }> = [];
   for (const f of readdirSync(dir)) {
     const m = backupRe.exec(f);
@@ -689,6 +694,13 @@ export function findChecksumMismatches(db: Database, files: MigrationFile[]): Ch
   const mismatches: ChecksumMismatch[] = [];
   for (const row of rows) {
     const file = fileByVersion.get(row.version);
+    const newest = files.at(-1)?.version ?? 0;
+    if (file === undefined && row.version > newest) {
+      throw new Error(
+        `[migrations] fail closed: this database was upgraded by a newer OpenLTM (schema ${row.version}; ` +
+          `this copy supports up to ${newest}). Update OpenLTM here to the same version as your other agents. Your memories are intact.`,
+      );
+    }
     if (file === undefined) {
       throw new Error(
         `[migrations] fail closed: applied version ${row.version} has no matching migration file`,

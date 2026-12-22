@@ -49,6 +49,8 @@ function printHelp(): void {
       "    import <file>         Load a capsule (checksum verified, deduplicated)",
       "    doctor [--fix]        Check the database (integrity, indexes, orphan rows,",
       "                          stale vectors); --fix repairs after a backup",
+      "    backup [list]         List backups; 'backup create' makes one, 'backup",
+      "                          restore latest' goes back to one",
       "    hive <cmd>            Shared memory between agents (opt-in, closed by",
       "                          default): init, enable, agent add, grant, … — run 'hive --help'",
       "    conflict [list]       List staged memory conflicts; resolve one with",
@@ -145,6 +147,14 @@ async function main(): Promise<void> {
   if (argv[0] === "doctor") {
     const { runDoctorCommand } = await import("./doctor.js");
     const result = await runDoctorCommand(argv.slice(1));
+    (result.exitCode === 0 ? process.stdout : process.stderr).write(result.output + "\n");
+    process.exit(result.exitCode);
+  }
+
+  // Sub-command: backup — list, create, restore (works on a damaged database)
+  if (argv[0] === "backup") {
+    const { runBackupCommand } = await import("./backup.js");
+    const result = await runBackupCommand(argv.slice(1));
     (result.exitCode === 0 ? process.stdout : process.stderr).write(result.output + "\n");
     process.exit(result.exitCode);
   }

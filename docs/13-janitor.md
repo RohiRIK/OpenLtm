@@ -2,6 +2,7 @@
 
 The janitor keeps the memory database healthy. It runs the same steps whether it is started from the CLI, a hook, a timer, or graph-server:
 
+0. **Backup** — copies the database to `<db>.bak-<timestamp>` when the newest backup is a day old, checks the copy, and keeps the newest 5 (`LTM_BACKUP_RETENTION`). Go back to one with `ltm backup restore latest`.
 1. **Embed backfill** — vectors for memories that have none (local llama.cpp by default; skipped when the server is down).
 2. **Decay** — refreshes `decay_score`, deprecates stale low-importance memories, and deprecates memories stale-flagged by a code change more than 30 days ago that nobody revalidated (`revalidate` clears the flag; importance 5 is exempt).
 3. **Archive** — moves dead deprecated memories into `memory_archive`.

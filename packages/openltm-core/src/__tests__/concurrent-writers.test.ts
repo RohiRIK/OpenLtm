@@ -71,6 +71,32 @@ describe("multi-process writers on one WAL database", () => {
     }
   }, 60_000);
 
+  it("stores a fact once when several processes learn it at the same moment", async () => {
+    const FACTS = 40;
+    const script = `
+      const c = await import(${JSON.stringify(CORE)});
+      await c.waitForInit();
+      // Line the processes up on the same fact at the same time.
+      const start = Number(process.env.RACE_START);
+      for (let i = 0; i < ${FACTS}; i++) {
+        while (Date.now() < start + i * 20) {}
+        c.learn({ content: "race fact " + i + " " + String(i * 7919).repeat(4), category: "pattern", skipExport: true });
+      }`;
+    const raceEnv = { ...env, RACE_START: String(Date.now() + 1500) };
+    const procs = Array.from({ length: 4 }, () =>
+      Bun.spawn([process.execPath, "-e", script], { env: raceEnv, stdout: "pipe", stderr: "pipe" }));
+    for (const p of procs) expect({ stderr: await new Response(p.stderr).text(), code: await p.exited }).toEqual({ stderr: "", code: 0 });
+
+    const db = openQueryOnly(env.LTM_DB_PATH!);
+    try {
+      const row = db.query<{ n: number; confirms: number }, []>(
+        "SELECT COUNT(*) AS n, SUM(confirm_count) AS confirms FROM memories WHERE content LIKE 'race fact %'").get()!;
+      expect(row).toEqual({ n: FACTS, confirms: FACTS * 4 });
+    } finally {
+      db.close();
+    }
+  }, 60_000);
+
   it("migrates a brand-new database once when 8 processes open it at once", async () => {
     const migrationCount = readdirSync(join(import.meta.dir, "..", "..", "migrations"))
       .filter((f) => f.endsWith(".sql")).length;

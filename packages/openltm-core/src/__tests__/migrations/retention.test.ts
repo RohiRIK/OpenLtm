@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "bun:test";
 import { mkdtempSync, writeFileSync, rmSync, utimesSync, statSync, existsSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { enforceRetention, getRetentionDefault } from "../../migrations.js";
+import { DEFAULT_BACKUP_RETENTION, enforceRetention, getRetentionDefault } from "../../migrations.js";
 
 let tmpDir: string;
 
@@ -83,11 +83,11 @@ describe("enforceRetention", () => {
       process.env["LTM_BACKUP_RETENTION"] = "5";
       expect(getRetentionDefault()).toBe(5);
       process.env["LTM_BACKUP_RETENTION"] = "invalid";
-      expect(getRetentionDefault()).toBe(1);
+      expect(getRetentionDefault()).toBe(DEFAULT_BACKUP_RETENTION);
       process.env["LTM_BACKUP_RETENTION"] = "-1";
-      expect(getRetentionDefault()).toBe(1);
+      expect(getRetentionDefault()).toBe(DEFAULT_BACKUP_RETENTION);
       delete process.env["LTM_BACKUP_RETENTION"];
-      expect(getRetentionDefault()).toBe(1);
+      expect(getRetentionDefault()).toBe(DEFAULT_BACKUP_RETENTION);
     } finally {
       if (original === undefined) delete process.env["LTM_BACKUP_RETENTION"];
       else process.env["LTM_BACKUP_RETENTION"] = original;

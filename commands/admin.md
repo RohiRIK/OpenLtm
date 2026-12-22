@@ -1,6 +1,6 @@
 ---
-description: "USE WHEN running schema migrations, scanning memories for secrets, or querying the memory audit log. Groups migrate | scan | audit. (The graph server moved to /openltm:server.)"
-argument-hint: "<migrate|scan|audit> [args]"
+description: "USE WHEN running schema migrations, backing up or restoring the memory database, scanning memories for secrets, or querying the memory audit log. Groups migrate | backup | scan | audit. (The graph server moved to /openltm:server.)"
+argument-hint: "<migrate|backup|scan|audit> [args]"
 allowed-tools: ["Bash", "mcp__plugin_openltm_memory__admin_audit"]
 ---
 
@@ -14,6 +14,7 @@ If no subcommand given, show:
 Usage: /openltm:admin <subcommand>
 
   migrate [status|up|down|reset|--accept-checksums|--legacy] — schema migrations + legacy DB detection
+  backup  [list|create|restore]             — list or make database backups; how to restore one
   scan    [--project X] [--dry-run]         — scan memories for secrets and redact
   audit   [--memory-id N] [--op <op>] [--session <id>] [--since <iso>] [--limit N]
                                             — query the memory write audit log
@@ -52,6 +53,22 @@ When `--legacy` is the argument:
 
 ```bash
 bun "${CLAUDE_PLUGIN_ROOT}/scripts/migrate-db.ts"
+```
+
+---
+
+## backup
+
+`list` (default) and `create`:
+
+```bash
+LTM_DB_PATH="${LTM_DB_PATH:-${CLAUDE_PLUGIN_DATA}/openltm.db}" bun "${CLAUDE_PLUGIN_ROOT}/packages/openltm-core/src/cli/bin.ts" backup <list|create>
+```
+
+`restore` cannot run inside this session, because the MCP server has the database open. Give the user this command with the real paths filled in, to run in a terminal after closing their agents:
+
+```
+LTM_DB_PATH=<database path> bun <plugin root>/packages/openltm-core/src/cli/bin.ts backup restore latest
 ```
 
 ---

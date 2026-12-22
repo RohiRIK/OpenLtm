@@ -23,7 +23,7 @@ import { getContextMerge, getSimilarMemoriesByVec, getContextMergeWithGraph,
          embedText, getDb, listMemoryIdsMissingEmbedding, exportContextMarkdown,
          waitForInit, getRecentConflicts, listStagedConflicts, emitEvent, listPendingProposals,
          scrubForEgress, frameRecalledMemory, listRecentlyAutoAccepted, updateLastUsed,
-         explicitEmbedProvider, collectionIndexLines } from "@rohirik/openltm-core";
+         explicitEmbedProvider, collectionIndexLines, damagedDbAdvice, isDamagedDbError } from "@rohirik/openltm-core";
 import { readConfigSync } from "../../src/config.js";
 import type { Config } from "../../src/config.js";
 
@@ -241,8 +241,15 @@ async function main(): Promise<void> {
   // Full init (schema.sql, then migrations) before anything reads the DB or
   // onboarding spawns. A bare runPendingMigrations() skips schema.sql and fails
   // on a brand-new DB, leaving later queries racing an unmigrated schema.
+  let dbNotice = "";
   try { await waitForInit(); }
-  catch (e) { process.stderr.write(`[SessionStart] Migration warning: ${e}\n`); }
+  catch (e) {
+    process.stderr.write(`[SessionStart] Migration warning: ${e}\n`);
+    const message = String((e as Error)?.message ?? e);
+    // Not for a busy database: that passes, and recall may still work.
+    const why = isDamagedDbError(e) ? damagedDbAdvice(DB_PATH) : message.includes("fail closed") ? message : "";
+    if (why) dbNotice = `**LTM memory is unavailable this session. Tell the user:** ${why}\n\n`;
+  }
 
   const parsed = parseHookInput(await readStdin());
   const source = parseSource(parsed?.input.source);
@@ -270,7 +277,7 @@ async function main(): Promise<void> {
   // Resolve after registration/onboarding so every message shows the final name.
   const { name, projectDir, registeredPath } = resolveProject(cwd);
 
-  let output = "";
+  let output = dbNotice;
   if (onboard === "done") output += `LTM: auto-onboarded "${name}" — run /openltm:onboard to customize\n`;
   if (onboard === "failed") output += `LTM: auto-onboarding did not complete — run /openltm:onboard to set up\n`;
 

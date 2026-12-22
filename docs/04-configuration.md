@@ -54,7 +54,7 @@ The main variables at a glance. Sections below give details and defaults.
 | `LTM_SQLITE_LIB` | Explicit path to a SQLite library. Loads native code. |
 | `LTM_HONKER_EXT` | Explicit path to the Honker extension. Loads native code. |
 | `LTM_CHANNEL` | Honker pub-sub channel. |
-| `LTM_BACKUP_RETENTION` | How many rotated backups to keep. |
+| `LTM_BACKUP_RETENTION` | How many database backups to keep. Default 5. The janitor takes one a day; `0` turns the daily ones off. |
 | `LTM_MASK_PII` | Personal-data masking: `providers` (default, mask text sent to LLM / embedding providers), `all` (also what the agent sees), `off`. |
 | `LTM_CAPSULE_PASSPHRASE` | Passphrase for `ltm export --encrypt` / `ltm import` of an encrypted capsule. |
 

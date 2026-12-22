@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.27.0] — 2026-12-22
+
+### Added
+- **Daily backups.** The janitor copies the database once a day, checks the copy, and keeps the newest 5. Until now a backup was made only by a version upgrade, a repair or a collection change. `LTM_BACKUP_RETENTION` changes the number (its default was 1); `0` turns the daily ones off.
+- **`ltm backup`** lists, makes and restores backups. `ltm backup restore latest` picks the newest healthy one, refuses while an agent has the database open, and keeps the replaced database. `/openltm:admin backup` covers it in Claude Code.
+
+### Fixed
+- **Two agents saving the same fact at the same moment.** One of them got `UNIQUE constraint failed`. The existing memory is now reinforced. Fixed in Hermes too.
+- **A damaged database is reported.** `ltm doctor` crashed on one and SessionStart said nothing. Both now say what is wrong and give the restore command.
+- When two agents share a database and one has an older OpenLTM, the older one now says to update it instead of "no matching migration file". The message appears from this version on.
+
 ## [2.26.0] — 2026-12-22
 
 ### Security

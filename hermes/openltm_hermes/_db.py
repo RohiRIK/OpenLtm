@@ -422,13 +422,12 @@ def learn(
             conn.commit()
         return result
 
-    # Check for existing (exact key)
-    existing = conn.execute(
-        "SELECT id, confirm_count FROM memories WHERE dedup_key = ?", (dedup,)
-    ).fetchone()
-
-    if existing:
-        # Reinforce
+    def _reinforce_exact() -> dict | None:
+        existing = conn.execute(
+            "SELECT id, confirm_count FROM memories WHERE dedup_key = ?", (dedup,)
+        ).fetchone()
+        if not existing:
+            return None
         new_count = existing["confirm_count"] + 1
         conn.execute(
             """UPDATE memories SET
@@ -443,6 +442,10 @@ def learn(
         )
         conn.commit()
         return _done({"action": "reinforced", "id": existing["id"], "confirm_count": new_count})
+
+    reinforced = _reinforce_exact()
+    if reinforced:
+        return reinforced
 
     # Semantic dedup pass
     if embedder is not None:
@@ -481,14 +484,22 @@ def learn(
             logger.debug("OpenLTM semantic dedup failed: %s", e)
 
     # Insert new
-    cursor = conn.execute(
-        """INSERT INTO memories
-           (content, title, category, importance, dedup_key, project_scope,
-            workspace_id, agent_id, created_at, last_confirmed_at, last_used_at, origin, occurred_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (content, title, category, importance, dedup, project,
-         workspace_id, agent_id, now, now, now, origin, event_time),
-    )
+    try:
+        cursor = conn.execute(
+            """INSERT INTO memories
+               (content, title, category, importance, dedup_key, project_scope,
+                workspace_id, agent_id, created_at, last_confirmed_at, last_used_at, origin, occurred_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (content, title, category, importance, dedup, project,
+             workspace_id, agent_id, now, now, now, origin, event_time),
+        )
+    except sqlite3.IntegrityError:
+        # Another process stored the same text after the lookup above.
+        conn.rollback()
+        reinforced = _reinforce_exact()
+        if reinforced:
+            return reinforced
+        raise
     memory_id = cursor.lastrowid
     if memory_id is None:
         conn.commit()

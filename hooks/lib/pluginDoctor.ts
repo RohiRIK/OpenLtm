@@ -11,6 +11,7 @@ import { join, basename } from "path";
 import { homedir } from "os";
 import { spawnSync } from "child_process";
 import { Database } from "bun:sqlite";
+import { damagedDbAdvice, isDamagedDbError } from "../../packages/openltm-core/src/backup.js";
 import { openQueryOnly } from "../../packages/openltm-core/src/sql.js";
 import { getDbPath, CLAUDE_DIR } from "./resolveProject.js";
 import { getMigrationFiles, findChecksumMismatches, loadConfig, loadProvider, llamaCppBaseUrl, checkIntegrity } from "@rohirik/openltm-core";
@@ -233,7 +234,8 @@ async function checkDatabaseIntegrity(): Promise<void> {
       else warn(c.message, "See docs/09-troubleshooting.md");
     }
   } catch (e) {
-    warn("Could not run the integrity checks", String(e));
+    if (isDamagedDbError(e)) fail("The memory database is damaged", damagedDbAdvice(dbPath));
+    else warn("Could not run the integrity checks", String(e));
   } finally {
     db?.close();
   }
