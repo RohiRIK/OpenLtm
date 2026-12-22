@@ -7,13 +7,21 @@ import {
   type ChatResult,
   type LLMProvider,
 } from "./types.js";
-import { httpErrorResult, makeApiKeyGetter, makeModelGetter } from "./utils.js";
+import { httpErrorResult, makeApiKeyGetter, makeModelGetter, outputTokenLimit } from "./utils.js";
 
 const ANTHROPIC_API_BASE = "https://api.anthropic.com/v1";
 const ANTHROPIC_VERSION = "2023-06-01";
 
 const getApiKey = makeApiKeyGetter(SETTING_KEYS.ANTHROPIC_API_KEY, "ANTHROPIC_API_KEY", "Anthropic");
 const getLlmModel = makeModelGetter(SETTING_KEYS.ANTHROPIC_LLM_MODEL);
+
+/**
+ * Effort levels exist from Opus 4.5 / Sonnet 4.6 on; older models reject the
+ * field. These are short classification calls, so `low` keeps thinking brief.
+ */
+function supportsEffort(model: string): boolean {
+  return !/^claude-(?:3|(?:haiku|sonnet)-4-5|(?:opus|sonnet)-4-(?:[01](?:-|$)|\d{8}))/.test(model);
+}
 
 function authHeaders(apiKey: string) {
   return {
@@ -39,15 +47,17 @@ export const anthropicLLM: LLMProvider = {
     const body: Record<string, unknown> = {
       model,
       messages,
-      max_tokens: input.maxTokens ?? 1024,
-      temperature: input.temperature ?? 0.1,
+      // No temperature: Claude 4.7 and later reject sampling parameters.
+      max_tokens: outputTokenLimit(input.maxTokens),
     };
+    if (supportsEffort(model)) body.output_config = { effort: "low" };
     if (systemMsg) body.system = systemMsg.content;
 
     const res = await fetch(`${ANTHROPIC_API_BASE}/messages`, {
       method: "POST",
       headers: authHeaders(apiKey),
       body: JSON.stringify(body),
+      signal: input.signal,
     });
 
     if (!res.ok) {

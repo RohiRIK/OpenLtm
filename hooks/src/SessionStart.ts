@@ -42,8 +42,7 @@ const DEFAULT_INJECT_TOP_N = 15;
 const INDEX_LABEL_CHARS = 80;
 const MAX_AGE_MS         = 30 * 24 * 60 * 60 * 1000;
 const ONBOARD_TIMEOUT_MS = 10_000; // stays inside the 15s SessionStart hook timeout
-const LTM_REMINDER     = "⚡ LTM MCP live — recall before tasks, get <id> for full memory from the index, learn after discoveries.\n";
-const LTM_DIRECTIVE    = "⚡ LTM Active — Before starting work: call `recall` with task keywords; use `get` on an index id for full body. Check `context` for project state. After decisions: call `learn`.\n\n";
+const LTM_DIRECTIVE    = "⚡ LTM Active — Before non-trivial work, or when it touches past decisions, call `recall` with a natural-language question; `get <id>` returns the full body of an index entry. After a durable decision or gotcha, call `learn`.\n\n";
 
 function parseSource(value: unknown): Source {
   // Older Claude Code builds omit `source`; treat that as a fresh startup.
@@ -304,14 +303,8 @@ async function main(): Promise<void> {
     output += `## LTM Session: ${name.slice(0, 24)} | ${label}: ${ctxLines} ctx items, ${ltm.ids.length} top memories\n\n${frameRecalledMemory(injected)}`;
   } else {
     output += `**Context not restored:** ${notRestored}\n`;
-    if (promptsAllowed && isNew) {
-      output += `\n# New Project Detected\n\nNo context files found for: \`${cwd}\`\n\n` +
-        `I've registered this project as **"${name}"**.\nShould I create the 4 context files now? (yes/no)\n`;
-    } else if (promptsAllowed && notRestored === "fresh_project") {
-      const contextFiles = ["context-goals.md", "context-decisions.md", "context-progress.md", "context-gotchas.md"];
-      if (!contextFiles.some(f => existsSync(join(projectDir, f)))) {
-        output += `\n# Project Registered — No Context Files Yet\n\nProject **"${name}"** has no context files.\nShould I create them now? (yes/no)\n`;
-      }
+    if (promptsAllowed && notRestored === "fresh_project") {
+      output += `\nProject **"${name}"** has no stored context yet. When its goal becomes clear, record it with \`context_add\` (type: goal).\n`;
     }
   }
 
@@ -320,9 +313,8 @@ async function main(): Promise<void> {
     output += `\n\n${directive}${ltm.text}`;
     const conflictSection = buildConflictSection(name);
     if (conflictSection) output += `\n${conflictSection}`;
-    output += `\n${LTM_REMINDER}`;
-  } else {
-    output += `\n${directive}${LTM_REMINDER}`;
+  } else if (directive) {
+    output += `\n${directive}`;
   }
   output += buildProposalsNotice();
   output += buildAutoAcceptNotice(name);

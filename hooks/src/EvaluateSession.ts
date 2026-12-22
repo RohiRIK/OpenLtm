@@ -16,7 +16,7 @@ import { resolveProject } from "../lib/resolveProject.js";
 import { logHook, logEvent } from "../lib/hookLogger.js";
 import { EVENTS } from "../lib/eventNames.js";
 import { readStdin, parseHookInput, safeRun } from "../lib/hookUtils.js";
-import { extractProposals } from "../lib/llmExtract.js";
+import { extractProposals, extractionInputLimit } from "../lib/llmExtract.js";
 import { writeProposals, type MemoryProposal } from "../lib/proposalQueue.js";
 import { promptRecallStatePath } from "../lib/promptRecall.js";
 import { readConfigSync } from "../../src/config.js";
@@ -36,6 +36,8 @@ const MAX_ERROR_CHARS = 200;
 const MIN_ERROR_CHARS = 40;
 /** Stay inside the 60s SessionEnd timeout in hooks.json; callLlm has no timeout of its own. */
 const LLM_TIMEOUT_MS = 45_000;
+/** How much of the end of the session the LLM reads. */
+const SESSION_TEXT_CHARS = { local: 8_000, cloud: 60_000 };
 
 /**
  * Tool errors that come from the harness, permission prompts, or the user
@@ -135,7 +137,7 @@ function collectErrors(entries: TranscriptEntry[]): string[] {
   return errors;
 }
 
-function extractAssistantText(entries: TranscriptEntry[]): string {
+function extractAssistantText(entries: TranscriptEntry[], maxChars: number): string {
   const parts: string[] = [];
   for (const entry of entries) {
     if (entry.message?.role !== "assistant") continue;
@@ -144,7 +146,7 @@ function extractAssistantText(entries: TranscriptEntry[]): string {
     }
   }
   const full = parts.join("\n\n");
-  return full.length > 8000 ? full.slice(-8000) : full;
+  return full.length > maxChars ? full.slice(-maxChars) : full;
 }
 
 function renderPatternFile(
@@ -197,14 +199,14 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
 
 /** LLM-extracted proposals when ltm.evaluateSessionLlm is on; [] otherwise or on failure. */
 async function llmProposals(
-  entries: TranscriptEntry[], projectName: string, sessionId: string | undefined,
+  entries: TranscriptEntry[],
 ): Promise<MemoryProposal[]> {
   try {
     if (!readConfigSync().ltm?.evaluateSessionLlm) return [];
-    const text = extractAssistantText(entries);
+    const text = extractAssistantText(entries, extractionInputLimit(SESSION_TEXT_CHARS));
     if (text.length <= 100) return [];
     const result = await withTimeout(
-      extractProposals(text, projectName, { source: "evaluate-session", sessionId }),
+      extractProposals(text, { source: "evaluate-session" }),
       LLM_TIMEOUT_MS,
     );
     if (!result) {
@@ -259,7 +261,7 @@ async function main(): Promise<void> {
 
   const projectName = resolveProject(cwd).name;
   // Raw tool errors stay in learned/patterns; only the LLM path proposes memories (raw ones were all noise).
-  queueProposals(sessionId, await llmProposals(entries, projectName, sessionId), projectName);
+  queueProposals(sessionId, await llmProposals(entries), projectName);
 
   logEvent("EvaluateSession", EVENTS.SESSION_EVALUATED, { project: projectName, count: messageCount });
   emitEvent({ hook: "EvaluateSession", event: EVENTS.SESSION_EVALUATED, project: projectName, count: messageCount, ts: new Date().toISOString() });

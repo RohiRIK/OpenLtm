@@ -1,5 +1,24 @@
 # Changelog
 
+## [2.25.0] — 2026-12-22
+
+### Fixed
+- **LLM features work with current models.** Requests no longer send `temperature`, which Claude 4.7 and later and OpenAI reasoning models reject, and output caps leave room for reasoning. Relation classification capped the reply at 10 tokens, so a model that thinks first returned nothing.
+- **Retired default models replaced.** `gemini-2.0-flash`, `text-embedding-004` and `command-r-plus` have been shut down. New defaults: `gemini-3.1-flash-lite`, `gemini-embedding-2` (768 dimensions), `command-a-03-2025`, `gpt-6-luna` and `claude-haiku-5-5`. A saved setting that names a retired model uses the new default. For Gemini users, the next janitor run re-embeds existing memories for the new model.
+- **`anthropic` and `cohere` work for every LLM call.** Relation classification, session-end extraction and git extraction silently did nothing with `anthropic`, and sent the Cohere key to OpenAI's endpoint with `cohere`. All LLM calls now share one provider lookup, and `LTM_LLM_PROVIDER` also applies to janitor dedup.
+- **Git extraction reads the code, not the lockfile.** Ignored files are dropped before the size cap; a large lockfile diff could use up the whole budget.
+- Gemini API keys are sent in a header instead of the URL. The Hermes Gemini provider used a header Google does not accept for API keys, and stored 3072-dimension vectors as 768.
+- The dashboard can verify a llama.cpp server, and lists Anthropic models from the API.
+- `MemoryReview` pre-approves the `stale` tool it depends on.
+
+### Changed
+- SessionStart injects one short recall/learn directive instead of two overlapping ones, and no longer offers to create Markdown context files that the database replaced.
+- With a cloud provider, session-end extraction reads up to 60,000 characters (was 8,000) and git extraction up to 40,000 (was 4,000). Local Ollama keeps the old limits.
+- Agent, skill and contributor instructions no longer contradict each other on releases, version files and recall queries.
+
+### Removed
+- Unused code: 27 Graph dashboard components and nine of their dependencies, the Gemini embedding prototype, superseded embedding clients, and unused helpers in core and hooks.
+
 ## [2.24.21] — 2026-12-15
 
 ### Changed

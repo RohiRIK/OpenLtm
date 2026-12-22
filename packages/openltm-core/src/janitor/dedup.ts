@@ -12,35 +12,8 @@ import {
   cosineSimilarity,
 } from "./embeddings.js";
 import type { EmbeddingVector } from "./providers/types.js";
-import { anthropicLLM } from "./providers/anthropic.js";
-import { cohereLLM } from "./providers/cohere.js";
-import { geminiLLM } from "./providers/gemini.js";
-import { ollamaLLM } from "./providers/ollama.js";
-import { openaiLLM } from "./providers/openai.js";
-import { openrouterLLM } from "./providers/openrouter.js";
-import {
-  SETTING_KEYS,
-  getDefault,
-  type LLMProvider,
-  type ProviderType,
-} from "./providers/types.js";
-
-/** Resolve the active LLM provider from settings. */
-function getLLMProvider(): LLMProvider {
-  const provider = (getSetting(SETTING_KEYS.LLM_PROVIDER) ||
-    getDefault(SETTING_KEYS.LLM_PROVIDER)) as ProviderType;
-
-  switch (provider) {
-    case "gemini":      return geminiLLM;
-    case "openai":      return openaiLLM;
-    case "anthropic":   return anthropicLLM;
-    case "cohere":      return cohereLLM;
-    case "openrouter":  return openrouterLLM;
-    case "ollama":      return ollamaLLM;
-    default:
-      throw new Error(`Unknown LLM provider: ${provider}`);
-  }
-}
+import { getLLMProvider } from "./providers/index.js";
+import { parseJsonOutput } from "./providers/utils.js";
 
 /** A pair of memories that may be duplicates. */
 export interface DedupCandidate {
@@ -192,16 +165,15 @@ Respond in JSON format: { "verdict": "duplicate"|"related"|"distinct", "reasonin
       },
     ],
     jsonMode: true,
-    temperature: 0.1,
     maxTokens: 300,
   });
 
   try {
-    const parsed = JSON.parse(response.content) as {
+    const parsed = parseJsonOutput<{
       verdict: string;
       reasoning: string;
       mergedContent?: string;
-    };
+    }>(response.content);
     return {
       verdict: parsed.verdict || "distinct",
       reasoning: parsed.reasoning || "",

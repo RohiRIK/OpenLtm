@@ -4,7 +4,7 @@
  * Strategy:
  *   1. Score each MemoryCategory by keyword density in the content.
  *   2. If the top score meets or exceeds confidenceThreshold → return it.
- *   3. Otherwise call Anthropic Messages API (claude-haiku) to classify.
+ *   3. Otherwise ask the Anthropic provider (needs ANTHROPIC_API_KEY in the env).
  *   4. If LLM call fails, fall back to the best heuristic guess.
  */
 
@@ -85,33 +85,19 @@ const CATEGORIES_LIST = Object.keys(KEYWORDS).join(", ");
 const VALID_CATEGORIES = new Set<string>(Object.keys(KEYWORDS));
 
 async function classifyWithLlm(content: string): Promise<MemoryCategory | null> {
-  const apiKey = process.env["ANTHROPIC_API_KEY"];
-  if (!apiKey) return null;
+  if (!process.env["ANTHROPIC_API_KEY"]) return null;
 
   try {
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "claude-haiku-4-5-20251001",
-        max_tokens: 20,
-        messages: [{
-          role: "user",
-          content: `Classify this memory into exactly one category. Reply with only the category name, nothing else.\n\nCategories: ${CATEGORIES_LIST}\n\nMemory: ${content.slice(0, 500)}`,
-        }],
-      }),
+    const { anthropicLLM } = await import("../janitor/providers/anthropic.js");
+    const res = await anthropicLLM.chat({
+      messages: [{
+        role: "user",
+        content: `Classify this memory into exactly one category. Reply with only the category name.\n\nCategories: ${CATEGORIES_LIST}\n\nMemory: ${content.slice(0, 500)}`,
+      }],
+      maxTokens: 20,
       signal: AbortSignal.timeout(8_000),
     });
-
-    if (!res.ok) return null;
-
-    const json = await res.json() as { content?: Array<{ type: string; text?: string }> };
-    const text = json.content?.[0]?.text?.trim().toLowerCase() ?? "";
-
+    const text = res.content.trim().toLowerCase();
     return VALID_CATEGORIES.has(text) ? (text as MemoryCategory) : null;
   } catch {
     return null;

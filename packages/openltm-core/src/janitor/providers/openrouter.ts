@@ -2,10 +2,8 @@
  * openrouter.ts — OpenRouter provider for embeddings and LLM chat.
  * Uses OpenAI-compatible API endpoints.
  */
-import { getSetting } from "../../shared-db.js";
 import {
   SETTING_KEYS,
-  getDefault,
   type ChatInput,
   type ChatResult,
   type EmbedInput,
@@ -14,38 +12,20 @@ import {
   type EmbeddingVector,
   type LLMProvider,
 } from "./types.js";
+import { makeApiKeyGetter, makeModelGetter, outputTokenLimit } from "./utils.js";
 
 const OPENROUTER_API_BASE = "https://openrouter.ai/api/v1";
 
-function getApiKey(): string {
-  const key =
-    getSetting(SETTING_KEYS.OPENROUTER_API_KEY) ||
-    process.env.OPENROUTER_API_KEY ||
-    "";
-  if (!key) throw new Error("OpenRouter API key not configured. Set it in Settings or OPENROUTER_API_KEY env var.");
-  return key;
-}
-
-function getEmbedModel(): string {
-  return (
-    getSetting(SETTING_KEYS.OPENROUTER_EMBED_MODEL) ||
-    getDefault(SETTING_KEYS.OPENROUTER_EMBED_MODEL)
-  );
-}
-
-function getLlmModel(): string {
-  return (
-    getSetting(SETTING_KEYS.OPENROUTER_LLM_MODEL) ||
-    getDefault(SETTING_KEYS.OPENROUTER_LLM_MODEL)
-  );
-}
+const getApiKey = makeApiKeyGetter(SETTING_KEYS.OPENROUTER_API_KEY, "OPENROUTER_API_KEY", "OpenRouter");
+const getEmbedModel = makeModelGetter(SETTING_KEYS.OPENROUTER_EMBED_MODEL);
+const getLlmModel = makeModelGetter(SETTING_KEYS.OPENROUTER_LLM_MODEL);
 
 function headers(apiKey: string): Record<string, string> {
   return {
     Authorization: `Bearer ${apiKey}`,
     "Content-Type": "application/json",
-    "HTTP-Referer": "https://github.com/rohirikman/claude-ltm",
-    "X-Title": "Claude LTM Janitor",
+    "HTTP-Referer": "https://github.com/RohiRIK/OpenLtm",
+    "X-Title": "OpenLTM",
   };
 }
 
@@ -124,8 +104,7 @@ export const openrouterLLM: LLMProvider = {
         role: m.role,
         content: m.content,
       })),
-      max_tokens: input.maxTokens ?? 1024,
-      temperature: input.temperature ?? 0.1,
+      max_tokens: outputTokenLimit(input.maxTokens),
     };
 
     if (input.jsonMode) {
@@ -136,6 +115,7 @@ export const openrouterLLM: LLMProvider = {
       method: "POST",
       headers: headers(apiKey),
       body: JSON.stringify(body),
+      signal: input.signal,
     });
 
     if (!res.ok) {
@@ -167,7 +147,7 @@ export const openrouterLLM: LLMProvider = {
         body: JSON.stringify({
           model,
           messages: [{ role: "user", content: "Reply with OK" }],
-          max_tokens: 5,
+          max_tokens: outputTokenLimit(5),
         }),
       });
       if (!res.ok) {

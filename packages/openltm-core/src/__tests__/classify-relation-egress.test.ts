@@ -29,7 +29,7 @@ beforeAll(async () => {
   core._setDbForTesting(db);
   globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
     bodies.push(String(init?.body ?? ""));
-    return new Response(JSON.stringify({ choices: [{ message: { content: "supports" } }] }), {
+    return new Response(JSON.stringify({ message: { content: "supports" }, model: "m" }), {
       status: 200, headers: { "Content-Type": "application/json" },
     });
   }) as typeof fetch;

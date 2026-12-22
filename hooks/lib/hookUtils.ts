@@ -62,20 +62,6 @@ export function readFileSafe(path: string): string {
   return readFileSync(path, "utf-8").trim();
 }
 
-/** Append a line to a file, creating it if needed. */
-export function appendLine(path: string, line: string): void {
-  const existing = readFileSafe(path);
-  const content = existing ? `${existing}\n${line}\n` : `${line}\n`;
-  writeFileSync(path, content);
-}
-
-/** Trim content to the last N lines. */
-export function trimToLines(content: string, max: number): string {
-  const lines = content.split("\n");
-  if (lines.length <= max) return content;
-  return lines.slice(lines.length - max).join("\n");
-}
-
 /**
  * Build a budget-capped section for context summaries.
  * @param lines   Content lines (no header)

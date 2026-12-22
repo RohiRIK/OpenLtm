@@ -1,6 +1,6 @@
 /**
  * openai.ts — OpenAI provider for embeddings and LLM chat.
- * Supports text-embedding-3-* for embeddings and GPT-4o family for LLM.
+ * Supports text-embedding-3-* for embeddings and the GPT chat models for LLM.
  */
 import {
   SETTING_KEYS,
@@ -12,7 +12,7 @@ import {
   type EmbeddingVector,
   type LLMProvider,
 } from "./types.js";
-import { httpErrorResult, makeApiKeyGetter, makeModelGetter } from "./utils.js";
+import { httpErrorResult, makeApiKeyGetter, makeModelGetter, outputTokenLimit } from "./utils.js";
 
 const OPENAI_API_BASE = "https://api.openai.com/v1";
 
@@ -74,10 +74,11 @@ export const openaiLLM: LLMProvider = {
       body: JSON.stringify({
         model,
         messages: input.messages,
-        max_tokens: input.maxTokens ?? 1024,
-        temperature: input.temperature ?? 0.1,
+        // Reasoning models reject max_tokens and any non-default temperature.
+        max_completion_tokens: outputTokenLimit(input.maxTokens),
         ...(input.jsonMode ? { response_format: { type: "json_object" } } : {}),
       }),
+      signal: input.signal,
     });
 
     if (!res.ok) {
@@ -109,7 +110,7 @@ export const openaiLLM: LLMProvider = {
         body: JSON.stringify({
           model,
           messages: [{ role: "user", content: "Reply with OK" }],
-          max_tokens: 5,
+          max_completion_tokens: outputTokenLimit(5),
         }),
       });
       if (!res.ok) return httpErrorResult(res);

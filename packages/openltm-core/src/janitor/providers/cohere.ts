@@ -11,7 +11,7 @@ import {
   type EmbeddingVector,
   type LLMProvider,
 } from "./types.js";
-import { httpErrorResult, makeApiKeyGetter, makeModelGetter } from "./utils.js";
+import { httpErrorResult, makeApiKeyGetter, makeModelGetter, outputTokenLimit } from "./utils.js";
 
 const COHERE_API_BASE = "https://api.cohere.com/v2";
 
@@ -89,10 +89,11 @@ export const cohereLLM: LLMProvider = {
           role: m.role === "assistant" ? "assistant" : m.role === "system" ? "system" : "user",
           content: m.content,
         })),
-        max_tokens: input.maxTokens ?? 1024,
-        temperature: input.temperature ?? 0.1,
+        max_tokens: outputTokenLimit(input.maxTokens),
+        temperature: 0.1,
         ...(input.jsonMode ? { response_format: { type: "json_object" } } : {}),
       }),
+      signal: input.signal,
     });
 
     if (!res.ok) {

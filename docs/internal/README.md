@@ -17,5 +17,4 @@ These files record earlier releases or experiments. They are not a current backl
 
 - [2.17.0 test handoff](HANDOFF-2.17.0.md) and [review brief](BOB-PROMPT-2.17.0.md)
 - [2.22.2 work log](../../tasks/todo.md)
-- [Gemini embedding prototype](../../design/gemini-embed/) (not runtime code)
 - [Early Graph clustering plan](../../graph-app/CLUSTER_DETECTION_PLAN.md)

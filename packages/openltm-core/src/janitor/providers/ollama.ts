@@ -15,6 +15,7 @@ import {
   type EmbeddingVector,
   type LLMProvider,
 } from "./types.js";
+import { makeModelGetter, outputTokenLimit } from "./utils.js";
 
 function getBaseUrl(): string {
   return (
@@ -24,19 +25,8 @@ function getBaseUrl(): string {
   );
 }
 
-function getEmbedModel(): string {
-  return (
-    getSetting(SETTING_KEYS.OLLAMA_EMBED_MODEL) ||
-    getDefault(SETTING_KEYS.OLLAMA_EMBED_MODEL)
-  );
-}
-
-function getLlmModel(): string {
-  return (
-    getSetting(SETTING_KEYS.OLLAMA_LLM_MODEL) ||
-    getDefault(SETTING_KEYS.OLLAMA_LLM_MODEL)
-  );
-}
+const getEmbedModel = makeModelGetter(SETTING_KEYS.OLLAMA_EMBED_MODEL);
+const getLlmModel = makeModelGetter(SETTING_KEYS.OLLAMA_LLM_MODEL);
 
 /**
  * Verify Ollama is reachable and the specified model is pulled.
@@ -136,8 +126,8 @@ export const ollamaLLM: LLMProvider = {
       })),
       stream: false,
       options: {
-        num_predict: input.maxTokens ?? 1024,
-        temperature: input.temperature ?? 0.1,
+        num_predict: outputTokenLimit(input.maxTokens),
+        temperature: 0.1,
       },
     };
 
@@ -149,6 +139,7 @@ export const ollamaLLM: LLMProvider = {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      signal: input.signal,
     });
 
     if (!res.ok) {

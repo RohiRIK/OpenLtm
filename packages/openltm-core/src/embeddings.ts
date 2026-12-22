@@ -10,75 +10,12 @@ import { setEmbedding, listMemoryIdsNeedingEmbedding } from "./dao/embeddings.js
 import { scrubForProvider, isEgressScrubFailed } from "./secretsScrubber.js";
 import { notPrivateSql } from "./privacy.js";
 
-// --- Provider config (retained for LLM/auto-relate path) ---
-
-type EmbedProvider = "llamacpp" | "gemini" | "openai" | "openrouter" | "cohere" | "ollama";
-
-interface ProviderConfig {
-  provider: EmbedProvider;
-  apiKey?: string;
-  model: string;
-  baseUrl?: string;
+export interface LlmConfig {
+  provider: string;
 }
 
-// Caches — stable within a process lifetime (restart required for config changes)
-let _llmConfigCache: ProviderConfig | null | undefined = undefined;
+// Cache — stable within a process lifetime (restart required for config changes)
 let _embeddingProviderCache: Promise<EmbeddingProvider> | null = null;
-
-/** Shared loader for both embed and llm provider configs. */
-function loadConfig(type: "embed" | "llm"): ProviderConfig | null {
-  try {
-    const { getDb } = require("./shared-db.js") as typeof import("./shared-db.js");
-    const db = getDb();
-    const t = type;
-    const KEYS = [
-      `ltm.${t}.provider`,
-      "ltm.gemini.apiKey", `ltm.gemini.${t}Model`,
-      "ltm.openai.apiKey", `ltm.openai.${t}Model`,
-      "ltm.openrouter.apiKey", `ltm.openrouter.${t}Model`,
-      `ltm.cohere.apiKey`, `ltm.cohere.${t}Model`,
-      `ltm.ollama.${t}Model`, "ltm.ollama.baseUrl",
-    ];
-    const placeholders = KEYS.map(() => "?").join(",");
-    const rows = db.query<{ key: string; value: string }, string[]>(
-      `SELECT key, value FROM settings WHERE key IN (${placeholders})`
-    ).all(...KEYS);
-    const s = Object.fromEntries(rows.map(r => [r.key, r.value])) as Record<string, string | undefined>;
-
-    const envProvider = t === "embed" ? process.env.LTM_EMBED_PROVIDER : process.env.LTM_LLM_PROVIDER;
-    // Embed default is local llama.cpp. Janitor LLM defaults to local Ollama; Gemini is opt-in.
-    const fallback = t === "embed" ? "llamacpp" : "ollama";
-    const provider = (envProvider ?? s[`ltm.${t}.provider`] ?? fallback) as EmbedProvider;
-
-    const DEFAULTS: Record<EmbedProvider, { model: string }> = {
-      llamacpp:   { model: t === "embed" ? "bge-m3" : "llama3.2" },
-      gemini:     { model: t === "embed" ? "gemini-embedding-2-preview" : "gemini-2.0-flash-lite" },
-      openai:     { model: t === "embed" ? "text-embedding-3-small" : "gpt-4o-mini" },
-      openrouter: { model: t === "embed" ? "openai/text-embedding-3-large" : "google/gemini-2.0-flash-001" },
-      cohere:     { model: t === "embed" ? "embed-v4.0" : "command-r-plus" },
-      ollama:     { model: t === "embed" ? "nomic-embed-text" : "llama3.2" },
-    };
-
-    switch (provider) {
-      case "llamacpp":
-        return { provider, model: s["ltm.llamacpp.embedModel"] ?? process.env.LTM_EMBED_MODEL ?? DEFAULTS.llamacpp.model, baseUrl: s["ltm.llamacpp.baseUrl"] ?? process.env.LTM_LLAMA_CPP_URL ?? "http://127.0.0.1:8080" };
-      case "gemini":
-        return { provider, apiKey: process.env.GEMINI_API_KEY ?? s["ltm.gemini.apiKey"], model: s[`ltm.gemini.${t}Model`] ?? DEFAULTS.gemini.model };
-      case "openai":
-        return { provider, apiKey: process.env.OPENAI_API_KEY ?? s["ltm.openai.apiKey"], model: s[`ltm.openai.${t}Model`] ?? DEFAULTS.openai.model };
-      case "openrouter":
-        return { provider, apiKey: process.env.OPENROUTER_API_KEY ?? s["ltm.openrouter.apiKey"], model: s[`ltm.openrouter.${t}Model`] ?? DEFAULTS.openrouter.model, baseUrl: "https://openrouter.ai/api/v1" };
-      case "cohere":
-        return { provider, apiKey: process.env.COHERE_API_KEY ?? s["ltm.cohere.apiKey"], model: s[`ltm.cohere.${t}Model`] ?? DEFAULTS.cohere.model };
-      case "ollama":
-        return { provider, model: s[`ltm.ollama.${t}Model`] ?? DEFAULTS.ollama.model, baseUrl: s["ltm.ollama.baseUrl"] ?? "http://localhost:11434" };
-      default:
-        return null;
-    }
-  } catch {
-    return null;
-  }
-}
 
 /** Returns the embedding provider, lazily initialised once per process. */
 export async function getEmbeddingProvider(): Promise<EmbeddingProvider> {
@@ -100,10 +37,15 @@ export function _setEmbeddingProviderForTesting(provider: EmbeddingProvider | nu
   _embeddingProviderCache = provider ? Promise.resolve(provider) : null;
 }
 
-export function getLlmConfig(): ProviderConfig | null {
-  if (_llmConfigCache !== undefined) return _llmConfigCache;
-  _llmConfigCache = loadConfig("llm");
-  return _llmConfigCache;
+/** The LLM provider callLlm will use, or null when settings are unreadable or name no known provider. */
+export function getLlmConfig(): LlmConfig | null {
+  try {
+    const { configuredLlmProvider, getLLMProvider } =
+      require("./janitor/providers/index.js") as typeof import("./janitor/providers/index.js");
+    return { provider: getLLMProvider(configuredLlmProvider()).name };
+  } catch {
+    return null;
+  }
 }
 
 // --- Math utils ---
@@ -128,74 +70,6 @@ export function vecToBlob(v: Float32Array): Buffer {
 
 export function blobToVec(b: Buffer): Float32Array {
   return new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4);
-}
-
-// --- Provider-specific embed implementations ---
-// Unused by embedText/embedMemory/backfill. Those go through
-// providers/embeddingProvider.ts (LlamaCppProvider by default). Kept for the
-// LLM classify path's historical siblings; do not add a new default here.
-
-
-// Cached Gemini client + the key it was initialized with
-interface GeminiGenerativeModel {
-  embedContent(text: string): Promise<{ embedding: { values: number[] } }>;
-}
-interface GeminiAIClient {
-  getGenerativeModel(params: { model: string }): GeminiGenerativeModel;
-}
-let _genAI: GeminiAIClient | null = null;
-let _genAIKey: string | undefined;
-
-async function embedGemini(text: string, cfg: ProviderConfig): Promise<Float32Array | null> {
-  if (!cfg.apiKey) return null;
-  if (!_genAI || _genAIKey !== cfg.apiKey) {
-    // Dynamic import to avoid compile-time dependency on optional package
-    const genAiModule = await (Function('return import("@google/generative-ai")')() as Promise<{
-      GoogleGenerativeAI: new (apiKey: string) => GeminiAIClient;
-    }>);
-    const { GoogleGenerativeAI } = genAiModule;
-    _genAI = new GoogleGenerativeAI(cfg.apiKey);
-    _genAIKey = cfg.apiKey;
-  }
-  const model = _genAI.getGenerativeModel({ model: cfg.model });
-  const result = await model.embedContent(text);
-  return new Float32Array(result.embedding.values);
-}
-
-async function embedOpenAICompat(text: string, cfg: ProviderConfig): Promise<Float32Array | null> {
-  if (!cfg.apiKey) return null;
-  const baseUrl = cfg.baseUrl ?? "https://api.openai.com/v1";
-  const res = await fetch(`${baseUrl}/embeddings`, {
-    method: "POST",
-    headers: { "Authorization": `Bearer ${cfg.apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model: cfg.model, input: text }),
-  });
-  if (!res.ok) throw new Error(`${cfg.provider} API error: ${res.status} ${await res.text()}`);
-  const json = await res.json() as { data: Array<{ embedding: number[] }> };
-  return new Float32Array(json.data[0]!.embedding);
-}
-
-async function embedCohere(text: string, cfg: ProviderConfig): Promise<Float32Array | null> {
-  if (!cfg.apiKey) return null;
-  const res = await fetch("https://api.cohere.com/v2/embed", {
-    method: "POST",
-    headers: { "Authorization": `Bearer ${cfg.apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model: cfg.model, texts: [text], input_type: "search_document", embedding_types: ["float"] }),
-  });
-  if (!res.ok) throw new Error(`cohere API error: ${res.status} ${await res.text()}`);
-  const json = await res.json() as { embeddings: { float: number[][] } };
-  return new Float32Array(json.embeddings.float[0]!);
-}
-
-async function embedOllama(text: string, cfg: ProviderConfig): Promise<Float32Array | null> {
-  const res = await fetch(`${cfg.baseUrl}/api/embed`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model: cfg.model, input: text }),
-  });
-  if (!res.ok) throw new Error(`ollama API error: ${res.status} ${await res.text()}`);
-  const json = await res.json() as { embeddings: number[][] };
-  return new Float32Array(json.embeddings[0]!);
 }
 
 // --- Public API ---
@@ -280,9 +154,6 @@ export async function backfill(db: Database): Promise<void> {
 export type SimilarMemory = { id: number; content: string; similarity: number };
 
 /**
- * Find the top-N most similar memories to the given text using stored embeddings.
- */
-/**
  * Memories whose embedding is closest to `text`. With `opts.project`, only that
  * project's memories and globals are candidates, so other projects cannot fill
  * the top N.
@@ -355,43 +226,25 @@ Respond with exactly one of: supports, contradicts, refines, related_to, none`;
 
 const VALID_RELATIONS = new Set<string>(["supports", "contradicts", "refines", "related_to"]);
 
+/** One system + user exchange with the configured LLM. Returns null when the call fails or is empty. */
 export async function callLlm(
-  cfg: ProviderConfig,
+  cfg: LlmConfig,
   userMessage: string,
   options?: { systemPrompt?: string; maxTokens?: number; raw?: boolean },
 ): Promise<string | null> {
-  const body = {
-    model: cfg.model,
-    messages: [
-      { role: "system", content: options?.systemPrompt ?? CLASSIFY_PROMPT },
-      // Secrets and personal data never reach the provider (classifyRelation pre-scrubs; extraction does not).
-      { role: "user", content: scrubForProvider(userMessage) },
-    ],
-    max_tokens: options?.maxTokens ?? 10,
-    temperature: 0,
-  };
-
   try {
-    let url: string;
-    const headers: Record<string, string> = { "Content-Type": "application/json" };
-
-    if (cfg.provider === "gemini") {
-      url = `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`;
-      headers["Authorization"] = `Bearer ${cfg.apiKey ?? ""}`;
-    } else if (cfg.provider === "ollama") {
-      url = `${cfg.baseUrl}/v1/chat/completions`;
-    } else {
-      // openai / openrouter
-      url = cfg.baseUrl ? `${cfg.baseUrl}/chat/completions` : "https://api.openai.com/v1/chat/completions";
-      headers["Authorization"] = `Bearer ${cfg.apiKey ?? ""}`;
-    }
-
-    const res = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
-    if (!res.ok) return null;
-    const json = await res.json() as { choices?: Array<{ message?: { content?: string } }> };
-    const content = json.choices?.[0]?.message?.content ?? null;
-    if (content === null) return null;
-    return options?.raw ? content.trim() : content.trim().toLowerCase();
+    const { getLLMProvider } = await import("./janitor/providers/index.js");
+    const { content } = await getLLMProvider(cfg.provider).chat({
+      messages: [
+        { role: "system", content: options?.systemPrompt ?? CLASSIFY_PROMPT },
+        // Secrets and personal data never reach the provider (classifyRelation pre-scrubs; extraction does not).
+        { role: "user", content: scrubForProvider(userMessage) },
+      ],
+      maxTokens: options?.maxTokens ?? 10,
+    });
+    const text = content.trim();
+    if (!text) return null;
+    return options?.raw ? text : text.toLowerCase();
   } catch {
     return null;
   }

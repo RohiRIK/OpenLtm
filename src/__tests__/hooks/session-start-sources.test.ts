@@ -76,15 +76,14 @@ describe("SessionStart — source handling", () => {
       const { exitCode, stdout } = await runHook("SessionStart.ts", { cwd, source }, sb);
       expect(exitCode).toBe(0);
       expect(stdout).not.toContain("auto-onboard");
-      expect(stdout).not.toContain("New Project Detected");
-      expect(stdout).not.toContain("Should I create");
+      expect(stdout).not.toContain("has no stored context yet");
       expect(existsSync(join(sb.data, "onboarded.flag"))).toBe(false);
     }, 30_000);
   }
 
   it("clear: shows the new-project prompt but does not onboard", async () => {
     const { stdout } = await runHook("SessionStart.ts", { cwd, source: "clear" }, sb);
-    expect(stdout).toContain("New Project Detected");
+    expect(stdout).toContain("has no stored context yet");
     expect(stdout).not.toContain("auto-onboard");
   }, 30_000);
 
@@ -119,8 +118,8 @@ describe("SessionStart — injection", () => {
     seedMemory(sb, { content: "Global rule: never commit secrets to the repo", importance: 5, category: "constraint" });
 
     const { stdout } = await runHook("SessionStart.ts", { cwd, source: "startup" }, sb);
-    expect(stdout).toContain("New Project Detected");
-    expect(stdout).toContain('registered this project as **"demo-app"**');
+    expect(stdout).toContain("has no stored context yet");
+    expect(stdout).toContain('Project **"demo-app"** has no stored context yet');
     expect(stdout).toContain("globals:");
     expect(stdout).toContain("never commit secrets to the repo");
     const registry = JSON.parse(readFileSync(join(sb.data, "projects", "registry.json"), "utf-8"));
