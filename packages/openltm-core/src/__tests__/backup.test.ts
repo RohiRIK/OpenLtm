@@ -56,6 +56,20 @@ describe("routine backups", () => {
     expect(left[0]!.createdAt).toBe(new Date(start + 7 * DAY).toISOString());
   });
 
+  it("does not count the empty backup of a new database, and never restores it", async () => {
+    const db = open();
+    const empty = join(dir, `openltm.db.bak-${new Date(Date.now() - 1000).toISOString().replace(/[:.]/g, "-")}`);
+    db.run("VACUUM INTO ?", [empty]);
+    expect(await backupIfDue(db)).toBeNull(); // nothing stored yet
+    add(db, "first");
+    expect(() => restoreBackup(dbPath, "latest")).toThrow("no healthy backup");
+    const real = await backupIfDue(db);
+    expect(real).not.toBeNull();
+    expect(await backupIfDue(db)).toBeNull();
+    db.close();
+    expect(restoreBackup(dbPath, "latest")).toMatchObject({ restoredFrom: real!, memories: 1 });
+  });
+
   it("is off with LTM_BACKUP_RETENTION=0", async () => {
     process.env["LTM_BACKUP_RETENTION"] = "0";
     const db = open();
@@ -100,6 +114,8 @@ describe("restoreBackup", () => {
       const { Database } = await import("bun:sqlite");
       const db = new Database(${JSON.stringify(dbPath)});
       db.exec("PRAGMA journal_mode=WAL"); db.query("SELECT COUNT(*) FROM memories").get();
+      // Keep a reference: Bun closes a connection nothing points to.
+      globalThis.held = db;
       console.log("open"); setInterval(() => {}, 1000);`], { stdout: "pipe" });
     try {
       await holder.stdout.getReader().read();

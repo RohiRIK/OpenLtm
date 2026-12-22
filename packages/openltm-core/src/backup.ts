@@ -53,7 +53,12 @@ export async function backupIfDue(db: Database, now: Date = new Date()): Promise
   const dbPath = db.filename;
   if (keep === 0 || !dbPath || dbPath === ":memory:") return null;
   const newest = listBackups(dbPath)[0];
-  if (newest && now.getTime() - Date.parse(newest.createdAt) < BACKUP_INTERVAL_MS) return null;
+  if (newest && now.getTime() - Date.parse(newest.createdAt) < BACKUP_INTERVAL_MS) {
+    // Setting up a new database leaves a backup with no memories in it; that
+    // one must not put off the first real backup by a day.
+    const stored = db.query<{ n: number }, []>("SELECT COUNT(*) AS n FROM memories").get()!.n;
+    if (stored === 0 || inspectBackup(newest.path).memories !== 0) return null;
+  }
   const path = await backupDb(now, db);
   if (!existsSync(path)) return null; // nothing stored yet
   const { problem } = inspectBackup(path);
@@ -89,15 +94,15 @@ export interface RestoreResult {
 
 /**
  * Replace the database with a backup. `source` is a file path or "latest"
- * (the newest backup that passes its check). Refuses while another process has
+ * (the newest backup that passes its check and has memories in it). Refuses while another process has
  * the database open: that process would keep writing to the replaced file.
  */
 export function restoreBackup(dbPath: string, source: string, now: Date = new Date()): RestoreResult {
   let from: string;
   let memories: number;
   if (source === "latest") {
-    const usable = listBackups(dbPath).map((b) => ({ path: b.path, ...inspectBackup(b.path) })).find((b) => b.problem === undefined);
-    if (!usable) throw new Error(`no usable backup next to ${dbPath}`);
+    const usable = listBackups(dbPath).map((b) => ({ path: b.path, ...inspectBackup(b.path) })).find((b) => (b.memories ?? 0) > 0);
+    if (!usable) throw new Error(`no healthy backup with memories in it next to ${dbPath}`);
     from = usable.path;
     memories = usable.memories!;
   } else {
