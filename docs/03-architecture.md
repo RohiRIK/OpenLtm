@@ -1,6 +1,6 @@
 # ARCHITECTURE — OpenLTM Plugin
 
-* **Version:** 1.4 (against plugin v2.25.0)
+* **Version:** 1.4 (against plugin v2.26.0)
 * **Owner:** Rohi Rikman
 * **Status:** Baseline architecture spec; companion to `docs/internal/PRD.md`
 * **Last updated:** 2026-06-08
@@ -1094,8 +1094,8 @@ Backwards compatible at the MCP contract level. Schema migrates idempotently.
 - Conflict detector (C4) stages conflicting memories for review. *(Shipped as a
   janitor step into `memory_conflict_staging`, not on `learn`.)*
 - *Shipped janitor order* (`janitor/index.ts`): embed missing → decay (incl.
-  30-day stale deprecation) → archive → promote → auto-accept pending promotions
-  after 7 days → conflicts → dedup.
+  30-day stale deprecation) → archive → promote → auto-accept old pending
+  promotions (opt-in since 2.26) → conflicts → dedup.
 - Rollup proposer (C6) runs nightly; user reviews via SessionStart banner.
 
 ### Phase 5 — Cross-plugin contract (semver-major, 2.0.0)

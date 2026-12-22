@@ -22,7 +22,7 @@ const KEY = "sk-qa-REALKEY-abcdefgh-9876";
 let failures = 0;
 function check(label: string, ok: boolean, detail?: unknown): void {
   if (!ok) failures++;
-  console.log(`${ok ? "PASS" : "FAIL"}  ${label}${!ok && detail !== undefined ? `\n      got: ${String(detail).slice(0, 400)}` : ""}`);
+  console.log(`${ok ? "PASS" : "FAIL"}  ${label}${!ok && detail !== undefined ? `\n      got: ${String(detail).replaceAll(KEY, "<test key>").slice(0, 400)}` : ""}`);
 }
 const req = (path: string, init: RequestInit = {}) => fetch(BASE + path, init).then(async (r) => ({ status: r.status, body: await r.text() }));
 

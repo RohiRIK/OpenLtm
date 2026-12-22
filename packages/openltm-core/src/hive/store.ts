@@ -19,6 +19,7 @@ import { dirname, join } from "path";
 import { homedir } from "os";
 import { applyConnectionPragmas } from "../sql.js";
 import { MEMORY_ORIGINS, type MemoryOrigin } from "../origin.js";
+import { ensurePrivateDbFile } from "../lib/privateFiles.js";
 import { scrubOrRefuse, scrubForEgress, SCRUB_FAILED_PLACEHOLDER } from "../secretsScrubber.js";
 
 export const HIVE_SCHEMA_VERSION = 1;
@@ -116,6 +117,7 @@ export function initHive(path: string): { ownerKey: string } {
   if (existsSync(path)) throw new HiveError("hive_exists", `A file already exists at ${path}.`);
   const dir = dirname(path);
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true, mode: 0o700 });
+  ensurePrivateDbFile(path);
   const db = new Database(path, { create: true });
   try {
     applyConnectionPragmas(db);

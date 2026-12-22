@@ -261,7 +261,7 @@ async function runOnce(parsed: ParsedJanitorArgs): Promise<JanitorCommandResult>
       `    decay:   ${r.decay.refreshed} refreshed, ${r.decay.deprecated} deprecated`,
       `    archive: ${r.archive.archived} archived`,
       `    promote: ${r.promote.promoted} promoted of ${r.promote.scanned} scanned`,
-      `    accept:  ${r.accept.accepted} auto-accepted (pending over a week)`,
+      `    accept:  ${r.accept.accepted} auto-accepted`,
       `    conflicts: ${r.conflicts.staged} staged for review`,
       `    dedup:   ${r.dedup.pairsCompared} pairs compared, ${r.dedup.candidatesFound} suggestions (pending review — nothing merged)`,
       ...r.errors.map((e) => `    error:   ${e}`),

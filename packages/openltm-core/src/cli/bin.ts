@@ -13,6 +13,7 @@
  *   bunx @rohirik/openltm-core janitor run             # curate the DB, no server needed
  *   bunx @rohirik/openltm-core mcp-serve               # MCP server
  */
+import { usePrivateUmask } from "../lib/privateFiles.js";
 import { runInstallCli } from "./install.js";
 import { runHook } from "./hook.js";
 import { runMemoryCli } from "./memory.js";
@@ -64,6 +65,7 @@ function printHelp(): void {
 }
 
 async function main(): Promise<void> {
+  usePrivateUmask();
   const argv = process.argv.slice(2);
 
   if (argv[0] === "--help" || argv[0] === "-h" || argv[0] === "help") {

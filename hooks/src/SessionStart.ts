@@ -202,7 +202,7 @@ function buildProposalsNotice(): string {
   }
 }
 
-/** The janitor accepts week-old unreviewed auto-promoted memories; tell the owner how to undo one. */
+/** With ltm.promote.autoAcceptDays set, the janitor accepts unreviewed promoted memories; tell the owner how to undo one. */
 function buildAutoAcceptNotice(project: string): string {
   if (!existsSync(DB_PATH)) return "";
   try {

@@ -105,6 +105,8 @@ export const SETTING_KEYS = {
   DECAY_MIN_CONFIDENCE: "ltm.decay.minConfidence",
   // Promote & Janitor
   PROMOTE_MIN_IMPORTANCE: "ltm.promote.minImportance",
+  /** Days before an unreviewed promoted memory is accepted; 0 = never, it waits for review. */
+  PROMOTE_AUTO_ACCEPT_DAYS: "ltm.promote.autoAcceptDays",
   JANITOR_INTERVAL_MINUTES: "ltm.janitor.intervalMinutes",
   // Janitor run tracking (Phase 4)
   JANITOR_LAST_RUN_AT:          "ltm.janitor.lastRunAt",
@@ -142,6 +144,7 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   [SETTING_KEYS.DECAY_RATE]: "0.02",
   [SETTING_KEYS.DECAY_MIN_CONFIDENCE]: "0.2",
   [SETTING_KEYS.PROMOTE_MIN_IMPORTANCE]: "3",
+  [SETTING_KEYS.PROMOTE_AUTO_ACCEPT_DAYS]: "0",
   [SETTING_KEYS.JANITOR_INTERVAL_MINUTES]: "0",
   [SETTING_KEYS.JANITOR_LAST_RUN_AT]:          "",
   [SETTING_KEYS.JANITOR_LAST_DECAY_REFRESHED]: "0",

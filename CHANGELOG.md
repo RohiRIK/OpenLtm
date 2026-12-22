@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.26.0] — 2026-12-22
+
+### Security
+- **Your memories are readable by you only.** The database and its backups were created with the default file mode, so other users on the same machine could read them, including memories tagged `private` and API keys saved in settings. New files are owner-only, and an existing database is tightened when it is next opened. `config.json`, summaries, proposals and logs are covered too. Set `LTM_DB_SHARED=1` to keep a deliberately shared database shared.
+- **Nothing the janitor promotes becomes a memory without your approval.** Unreviewed decisions and gotchas used to be accepted after 7 days. They now wait. To get the old behaviour, set `ltm.promote.autoAcceptDays` to `7`.
+- A crafted shell command could freeze the commit-detection hook, and long runs of slashes could slow path handling.
+- Updated `hono`, `@hono/node-server`, `fast-uri`, `ip-address`, `qs` and the dashboard's `sharp`.
+
+### Fixed
+- Promoted memories waiting for review were visible only in the dashboard. The `proposals` tool, `/openltm:memory propose`, the MemoryReview skill and the SessionStart notice now include them.
+- Rejecting a promoted memory sticks. The next janitor run used to propose it again.
+- Commits made with quoted or escaped git options, such as `git -c user.name="A B" commit`, are detected.
+- A cron schedule for a path containing a backslash before `%` is escaped correctly.
+
 ## [2.25.0] — 2026-12-22
 
 ### Fixed

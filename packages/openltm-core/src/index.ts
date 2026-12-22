@@ -72,6 +72,7 @@ export { listStaleMemories, memoryStats } from "./stats.js";
 export type { StaleMemory, ListStaleOptions, MemoryStats } from "./stats.js";
 
 // Utilities
+export { ensurePrivateDbFile, usePrivateUmask, writePrivateFile } from "./lib/privateFiles.js";
 export { scrubSecrets, scrubOrRefuse, scrubForEgress, scrubForProvider, isEgressScrubFailed, SCRUB_FAILED_PLACEHOLDER, _forceScrubThrowForTesting } from "./secretsScrubber.js";
 export { PRIVATE_TAG, hasPrivateTag, filterPrivateMemories } from "./privacy.js";
 export { normalizeKey } from "./dedup.js";

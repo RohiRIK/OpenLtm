@@ -124,9 +124,13 @@ function shQuote(arg: string): string {
   return /^[A-Za-z0-9_@+=:,./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`;
 }
 
-/** cron turns an unescaped `%` into a newline, even inside quotes. */
+/**
+ * cron turns an unescaped `%` into a newline, even inside quotes. It reads `\\` as
+ * one escape, so a literal backslash before `%` would leave the `%` bare: close and
+ * reopen the single quotes between them (shQuote always quotes such a path).
+ */
 function cronEscape(command: string): string {
-  return command.replace(/%/g, "\\%");
+  return command.replace(/\\%/g, "\\''%").replace(/%/g, "\\%");
 }
 
 function xmlEscape(s: string): string {

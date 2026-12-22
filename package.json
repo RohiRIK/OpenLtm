@@ -1,6 +1,6 @@
 {
   "name": "openltm",
-  "version": "2.25.0",
+  "version": "2.26.0",
   "description": "OpenLTM: local long-term memory for AI coding agents (Claude Code, OpenCode, Pi, OpenClaw, Hermes)",
   "private": true,
   "workspaces": [
@@ -46,12 +46,12 @@
   },
   "overrides": {
     "path-to-regexp": "^8.4.0",
-    "hono": "^4.13.5",
-    "@hono/node-server": "^1.19.15",
+    "hono": "^4.13.26",
+    "@hono/node-server": "^1.19.18",
     "body-parser": "^2.4.0",
-    "qs": "^6.15.4",
-    "fast-uri": "^3.1.8",
-    "ip-address": "^10.3.1",
+    "qs": "^6.16.1",
+    "fast-uri": "^3.1.9",
+    "ip-address": "^10.7.4",
     "proxy-addr": "^2.0.8",
     "cross-spawn": "^7.1.0",
     "tar": "7.5.24",

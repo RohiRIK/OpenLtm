@@ -44,6 +44,7 @@ The main variables at a glance. Sections below give details and defaults.
 | Variable | Purpose |
 |---|---|
 | `LTM_DB_PATH` | Where the SQLite file lives. Overrides the default location. |
+| `LTM_DB_SHARED` | `1` keeps the file permissions of a database that several OS users share on purpose. By default OpenLTM makes the database, its backups and its own files readable by you only. |
 | `LTM_EMBED_PROVIDER` | Embedding provider. Unset probes local llama.cpp (`llamacpp`); falls back to FTS if the server is down. `ollama` / `disabled` and the cloud providers (`openai`, `gemini`) opt in or out. |
 | `LTM_LLM_PROVIDER` | Provider for every LLM call: janitor dedup verdicts, relation classification, session-end and git extraction. Overrides the setting saved in the dashboard. Unset → `ollama` (local). Cloud providers (`anthropic`, `openai`, `gemini`, `cohere`, `openrouter`) are opt-in. |
 | `LTM_JANITOR_INTERVAL_MINUTES` | Minimum minutes between `janitor run --if-due` passes (hook, timers, daemon). Default 360. |

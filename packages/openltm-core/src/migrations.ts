@@ -10,11 +10,13 @@ import { readdirSync, existsSync, statSync, lstatSync, unlinkSync, chmodSync } f
 import { join, dirname, basename } from "path";
 import { createHash } from "crypto";
 import { getDbPath, getMigrationsDir } from "./paths.js";
+import { ensurePrivateDbFile } from "./lib/privateFiles.js";
 import { applyConnectionPragmas, isSqliteBusy, retryOnBusy } from "./sql.js";
 
 const DB_PATH = getDbPath();
 
 function openDb(): Database {
+  ensurePrivateDbFile(DB_PATH);
   const db = new Database(DB_PATH, { create: true });
   applyConnectionPragmas(db);
   return db;

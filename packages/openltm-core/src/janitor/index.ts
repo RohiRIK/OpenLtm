@@ -33,7 +33,7 @@ export interface JanitorRunResult {
   decay: DecayResult;
   archive: ArchiveResult;
   promote: PromoteResult;
-  /** Pending auto-promoted memories accepted after AUTO_ACCEPT_DAYS unreviewed. */
+  /** Pending auto-promoted memories accepted unreviewed (0 unless ltm.promote.autoAcceptDays is set). */
   accept: { accepted: number };
   /** Contradiction pairs newly staged for review. */
   conflicts: { staged: number };
@@ -69,7 +69,7 @@ export async function runJanitorExclusive(): Promise<JanitorRunResult | null> {
  * 1. Embed missing memories (required for dedup)
  * 2. Decay stale memories
  * 3. Archive evicted deprecated memories
- * 4. Promote eligible context_items, then auto-accept week-old unreviewed ones
+ * 4. Promote eligible context_items, then auto-accept old unreviewed ones when the owner opted in
  * 5. Stage contradictions per project scope
  * 6. Find duplicates (no auto-merge without LLM verification)
  */
@@ -127,7 +127,7 @@ export async function runJanitor(): Promise<JanitorRunResult> {
       errors.push(`promote: ${String(e)}`);
     }
 
-    // 4b. Auto-accept pending auto-promoted memories nobody reviewed in a week
+    // 4b. Auto-accept old unreviewed promotions (opt-in; off by default)
     try {
       accepted = runAutoAccept().accepted;
     } catch (e) {

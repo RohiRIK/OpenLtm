@@ -19,6 +19,14 @@ What OpenLTM stores, what can leave your machine, and the settings that control 
 
 Setup: [Local embeddings](15-local-embeddings.md). Provider settings: [Configuration → Embeddings](04-configuration.md#embeddings).
 
+## Who can read the files
+
+The database, its backups, `config.json`, and the summaries, proposals and logs OpenLTM writes are created readable by your OS user only (mode `600`). A database created before 2.26 is tightened the first time it is opened. Set `LTM_DB_SHARED=1` if several OS users share one database on purpose. Windows uses the folder's permissions instead.
+
+## What becomes a memory
+
+Text an agent read somewhere else can end up in a session. Nothing taken from a session automatically becomes a recalled memory without your approval: session-end proposals, and decisions or gotchas the janitor promotes, wait for review (`/openltm:memory propose review`). An agent can still save a memory directly with `learn` while you work, and recalled memory is marked as evidence, not instructions. That lowers the risk of prompt injection; it does not remove it.
+
 ## Secrets and personal data
 
 - **Secret scrubbing.** Durable write paths (`learn`, janitor promote and dedup, context capture, collections, capsule import) run text through a pattern scrubber before storing it. On an internal error the scrubber fails closed and stores a placeholder, never the original text. It is a pattern denylist, not a guarantee: don't store credentials on purpose.

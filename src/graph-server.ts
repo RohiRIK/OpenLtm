@@ -5,7 +5,7 @@
  */
 import type { SQLQueryBindings } from "bun:sqlite";
 import { Database } from "bun:sqlite";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync, watch } from "fs";
+import { existsSync, mkdirSync, readFileSync, statSync, watch } from "fs";
 import { dirname, join } from "path";
 
 import { homedir } from "os";
@@ -32,9 +32,13 @@ import {
   checkRequest, dropMaskedSecretsDeep, isMaskedValue, maskSecretsDeep, maskSettings,
   nonLoopbackWarning, resolveRevealTarget, resolveServerHost, sanitizeSettingsUpdate,
 } from "./serverGuard.js";
-import { getConfigPath, applyConnectionPragmas } from "@rohirik/openltm-core";
+import {
+  getConfigPath, applyConnectionPragmas, ensurePrivateDbFile, usePrivateUmask, writePrivateFile,
+} from "@rohirik/openltm-core";
 import type { Cluster } from "./graph-app/lib/types.js";
 import { version as appVersion } from "../package.json";
+
+usePrivateUmask();
 
 const CLAUDE_DIR = join(homedir(), ".claude");
 
@@ -171,8 +175,7 @@ function writeClaudeConfig(patch: Record<string, unknown>): void {
   const current = readClaudeConfig();
   const merged = deepMerge(current, patch);
   const configPath = getConfigPath();
-  mkdirSync(dirname(configPath), { recursive: true });
-  writeFileSync(configPath, JSON.stringify(merged, null, 2) + "\n");
+  writePrivateFile(configPath, JSON.stringify(merged, null, 2) + "\n"); // may hold provider API keys
 }
 
 function deepMerge(base: Record<string, unknown>, patch: Record<string, unknown>): Record<string, unknown> {
@@ -197,6 +200,7 @@ mkdirSync(join(CLAUDE_DIR, "tmp"), { recursive: true });
 await Bun.write(PID_PATH, String(process.pid));
 
 // Persistent DB — opened once, PRAGMAs run once
+ensurePrivateDbFile(DB_PATH);
 const db = new Database(DB_PATH);
 // busy_timeout before WAL, with a userspace retry: hooks and the MCP server write this DB concurrently.
 applyConnectionPragmas(db);

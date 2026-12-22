@@ -18,7 +18,10 @@ export function normalizeAnchorPath(path: string, repoRoot?: string): string {
   let s = path.trim().replace(/\\/g, "/");
   if (!s) return "";
   if (repoRoot) {
-    const root = repoRoot.replace(/\\/g, "/").replace(/\/+$/, "");
+    const slashed = repoRoot.replace(/\\/g, "/");
+    let end = slashed.length;
+    while (end > 0 && slashed[end - 1] === "/") end--;
+    const root = slashed.slice(0, end);
     if (root && (s === root || s.startsWith(`${root}/`))) {
       s = s.slice(root.length + 1);
     }

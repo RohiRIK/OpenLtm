@@ -101,7 +101,7 @@ Report: `Linked [src] → [tgt] (type)`. Duplicates are silently ignored.
 
 ## propose
 
-Review memories the `SessionEnd` hook proposed from finished sessions. Proposals are never written automatically — they wait here until accepted or rejected. Use the `mcp__plugin_openltm_memory__proposals` tool; never edit the proposal files by hand.
+Review memories the `SessionEnd` hook proposed from finished sessions, and decisions or gotchas the janitor promoted from project context (session id `promoted`, index = memory id). Proposals are never written automatically — they wait here until accepted or rejected. Use the `mcp__plugin_openltm_memory__proposals` tool; never edit the proposal files by hand.
 
 For a fuller curation pass (proposals plus stale, conflicting, and duplicate memories), use the **MemoryReview** skill.
 
@@ -121,12 +121,12 @@ End with `Total: N`, or `No pending proposals.` when the list is empty. For `rev
 
 Call `mcp__plugin_openltm_memory__proposals` with `{ action: "accept", session_id: "<session-id>", index: <index> }`.
 
-The proposal is stored through `learn` (dedup applies — an equivalent memory is reinforced, not duplicated). Report `Accepted [session-id:index]` or `Not found.`
+A session proposal is stored through `learn` (dedup applies — an equivalent memory is reinforced, not duplicated). Report `Accepted [session-id:index]` or `Not found.`
 
 ### propose reject \<session-id\> \<index\>
 
 Call `mcp__plugin_openltm_memory__proposals` with `{ action: "reject", session_id: "<session-id>", index: <index> }`.
 
-Rejection discards the proposal without writing to the DB. Report `Rejected [session-id:index]` or `Not found.`
+Rejection discards the proposal; it is not proposed again. Report `Rejected [session-id:index]` or `Not found.`
 
 Indexes are per session and shift down after an accept or reject in that session. When acting on several proposals from one session, go from the highest index to the lowest, or list again between actions.
