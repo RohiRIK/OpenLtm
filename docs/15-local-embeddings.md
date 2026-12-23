@@ -25,11 +25,11 @@ A different embedding model works too: set `LTM_EMBED_MODEL` to its name. OpenLT
 ## 3. Start the server
 
 ```bash
-llama-server -m ~/models/bge-m3-Q8_0.gguf --embeddings --pooling mean --port 8080 -b 2048 -ub 2048
+llama-server -m ~/models/bge-m3-Q8_0.gguf --embeddings --pooling cls --port 8080 -b 2048 -ub 2048
 ```
 
 - `--embeddings` turns on the `/v1/embeddings` endpoint OpenLTM calls.
-- `--pooling mean` is the pooling bge-m3 uses for dense vectors.
+- `--pooling cls` is the pooling bge-m3 was trained with. Up to 2.27.0 this page said `mean`, which finds less once a project has hundreds of memories ([numbers](19-built-in-memory.md#what-we-measured)).
 - `-b` / `-ub` raise the batch size so a long memory fits in one pass. With the defaults, a memory longer than about 512 tokens fails with *"input is too large to process"* and is stored without a vector.
 - `--port 8080` matches OpenLTM's default URL. For another host or port, set `LTM_LLAMA_CPP_URL` (for example `http://127.0.0.1:8081`).
 
@@ -55,6 +55,16 @@ bunx @rohirik/openltm-core janitor run
 
 From any host, the `stats` tool (`ltm_stats` in OpenCode, `openltm_brain_stats` in OpenClaw) reports the same count as `embedded`. `embedded: 0` means recall is on full-text search only.
 
+### Already running with `--pooling mean`?
+
+Restart the server with `--pooling cls`, in your systemd or launchd file too. Vectors from the two modes cannot be compared, so the stored ones have to be rebuilt. The janitor notices the change on its next run and does it. To do it now:
+
+```bash
+bunx @rohirik/openltm-core janitor run
+```
+
+Until then, search by meaning is less accurate. Word search is not affected.
+
 ## 5. Keep it running
 
 The server has to be up whenever an agent recalls. OpenLTM probes it once per process with a short timeout, so a server that is down costs nothing, but it also means semantic recall is off until the next session.
@@ -66,7 +76,7 @@ The server has to be up whenever an agent recalls. OpenLTM probes it once per pr
 Description=llama.cpp embeddings for OpenLTM
 
 [Service]
-ExecStart=/usr/local/bin/llama-server -m %h/models/bge-m3-Q8_0.gguf --embeddings --pooling mean --port 8080 -b 2048 -ub 2048
+ExecStart=/usr/local/bin/llama-server -m %h/models/bge-m3-Q8_0.gguf --embeddings --pooling cls --port 8080 -b 2048 -ub 2048
 Restart=on-failure
 
 [Install]
@@ -92,7 +102,7 @@ Use the path `which llama-server` prints in `ExecStart`.
     <string>/opt/homebrew/bin/llama-server</string>
     <string>-m</string><string>/Users/YOU/models/bge-m3-Q8_0.gguf</string>
     <string>--embeddings</string>
-    <string>--pooling</string><string>mean</string>
+    <string>--pooling</string><string>cls</string>
     <string>--port</string><string>8080</string>
     <string>-b</string><string>2048</string>
     <string>-ub</string><string>2048</string>

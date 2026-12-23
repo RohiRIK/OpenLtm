@@ -80,6 +80,6 @@ export const llamacppEmbedding: EmbeddingProvider = {
     const ok = await probeLlamaCpp(url);
     return ok
       ? { ok: true }
-      : { ok: false, error: `llama-server not reachable at ${url}. Start it with: llama-server -m bge-m3.gguf --embeddings --pooling mean --port 8080` };
+      : { ok: false, error: `llama-server not reachable at ${url}. Start it with: llama-server -m bge-m3.gguf --embeddings --pooling cls --port 8080` };
   },
 };

@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.27.1] — 2026-12-23
+
+### Fixed
+- **Search by meaning finds more with bge-m3.** `recall` ignored matches under a similarity of 0.5, and right answers asked in other words often score a little lower with this model. Its limit is now 0.4. Other models keep 0.5. Fixed for collection records and in Hermes too.
+- **The setup guide started bge-m3 in the wrong mode.** It said `--pooling mean`; the model needs `--pooling cls`. If you followed it, restart `llama-server` with `--pooling cls` ([how](docs/15-local-embeddings.md#already-running-with---pooling-mean)).
+- **Stored vectors follow the server.** When `llama-server` starts returning different vectors under the same model name, the janitor now notices and rebuilds the stored ones. Until now it kept comparing old vectors with new ones.
+
 ## [2.27.0] — 2026-12-22
 
 ### Added

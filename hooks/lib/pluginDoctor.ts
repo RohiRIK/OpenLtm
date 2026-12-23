@@ -271,7 +271,7 @@ async function checkEmbeddings(): Promise<void> {
     warn(
       `${provider.name} embedding server not reachable${where}: recall uses full-text search only`,
       provider.name === "llamacpp"
-        ? `llama-server -m bge-m3.gguf --embeddings --pooling mean --port 8080 (${EMBEDDINGS_GUIDE})`
+        ? `llama-server -m bge-m3.gguf --embeddings --pooling cls --port 8080 (${EMBEDDINGS_GUIDE})`
         : `Check the ${provider.name} provider settings (docs/04-configuration.md#embeddings)`,
     );
     return;
