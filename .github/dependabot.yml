@@ -26,6 +26,10 @@ updates:
       # The dashboard is not ready for TypeScript 7. Remove this once it is.
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
+      # Core lists cross-spawn only to give the MCP SDK a patched 7.x. Remove
+      # this once the SDK itself uses a newer major.
+      - dependency-name: cross-spawn
+        update-types: ["version-update:semver-major"]
     # A package joins the first group it matches.
     groups:
       bun-minor-patch:
