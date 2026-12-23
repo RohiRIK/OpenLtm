@@ -34,7 +34,7 @@
     "@tailwindcss/postcss": "^4.2.1",
     "@types/d3-force": "^3.0.10",
     "@types/d3-polygon": "^3.0.2",
-    "@types/node": "^22.0.0",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "postcss": "^8.5.18",
