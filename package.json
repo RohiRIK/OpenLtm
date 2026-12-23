@@ -32,8 +32,8 @@
     "bench:builtin": "bun run scripts/bench/builtin-memory.ts"
   },
   "dependencies": {
-    "@clack/prompts": "^1.3.0",
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@clack/prompts": "^1.9.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@rohirik/openltm-core": "workspace:*",
     "sqlite-vec": "0.1.9",
     "zod": "^4.6.6"
@@ -43,7 +43,7 @@
     "@types/node": "^26.6.12",
     "bun-types": "^1.4.5",
     "esbuild": "^0.28.2",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   },
   "overrides": {
     "path-to-regexp": "^8.4.0",
