@@ -12,11 +12,10 @@ import type { Database } from "bun:sqlite";
 import { getDb } from "../shared-db.js";
 import { scrubForProvider, isEgressScrubFailed } from "../secretsScrubber.js";
 import { blobToVec, cosineSimilarity, getEmbeddingProvider, vecToBlob } from "../embeddings.js";
+import { semanticFloor } from "../recall/semanticFloor.js";
 import { searchRecords, type RecordHit } from "./query.js";
 import { collectionsById, _toRecordView, type RecordRow } from "./store.js";
 
-/** Minimum cosine similarity for a semantic record hit (same as memory recall). */
-const SEMANTIC_MIN_SIMILARITY = 0.5;
 /** Past this budget, record recall is FTS-only. */
 const SEMANTIC_TIMEOUT_MS = 2_000;
 /** Reciprocal rank fusion constant. */
@@ -93,9 +92,10 @@ async function vectorRecordHits(query: string, topN: number, project: string | n
       WHERE r.embedding IS NOT NULL AND r.embedding_model = ? AND r.status='active' AND c.status='active'
         AND (c.project_scope IS NULL OR c.project_scope = ?)`,
   ).all(provider.model, project ?? "");
+  const floor = semanticFloor(provider.model);
   return rows
     .map((r) => ({ id: r.id, similarity: cosineSimilarity(vec, blobToVec(r.embedding)) }))
-    .filter((h) => h.similarity >= SEMANTIC_MIN_SIMILARITY)
+    .filter((h) => h.similarity >= floor)
     .sort((a, b) => b.similarity - a.similarity)
     .slice(0, topN);
 }
