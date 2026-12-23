@@ -11,8 +11,8 @@ import { deriveTitle } from "../db.js";
 import { DEFAULT_ORIGIN } from "../origin.js";
 import { insertAudit, snapshotMemory } from "../dao/provenanceAudit.js";
 
-/** Pending auto-promoted memories nobody reviewed within this many days are accepted. */
-export const AUTO_ACCEPT_DAYS = 7;
+/** How long SessionStart keeps announcing a memory the janitor accepted on its own. */
+const AUTO_ACCEPT_NOTICE_DAYS = 7;
 /** Audit actor of janitor auto-accepts; SessionStart counts these rows. */
 export const AUTO_ACCEPT_ACTOR = "janitor:auto-accept";
 
@@ -150,9 +150,16 @@ export function approveMemory(memoryId: number, actor = "approve"): boolean {
   return true;
 }
 
+/** Days until an unreviewed promoted memory is accepted; 0 (default, or anything not a positive number) = never. */
+function autoAcceptDays(): number {
+  const days = Number(getSetting(SETTING_KEYS.PROMOTE_AUTO_ACCEPT_DAYS) || getDefault(SETTING_KEYS.PROMOTE_AUTO_ACCEPT_DAYS));
+  return Number.isFinite(days) && days > 0 ? days : 0;
+}
+
 /**
- * Accept pending auto-promoted memories older than AUTO_ACCEPT_DAYS (owner
- * decision: unreviewed proposals otherwise rot in the inbox). Also backfills
+ * Opt-in: accept pending auto-promoted memories older than autoAcceptDays().
+ * Off by default, because text an agent picked up from an untrusted source would
+ * otherwise become a trusted memory without anyone reading it. Always backfills
  * titles on untitled pending auto-promote rows written before runPromote set one.
  */
 export function runAutoAccept(): { accepted: number } {
@@ -163,12 +170,13 @@ export function runAutoAccept(): { accepted: number } {
         WHERE status = 'pending' AND source = 'auto-promote' AND (title IS NULL OR title = '')`,
     )
     .all();
-  const due = db
+  const days = autoAcceptDays();
+  const due = days === 0 ? [] : db
     .query<{ id: number }, [string]>(
       `SELECT id FROM memories
         WHERE status = 'pending' AND source = 'auto-promote' AND created_at < datetime('now', ?)`,
     )
-    .all(`-${AUTO_ACCEPT_DAYS} days`);
+    .all(`-${days} days`);
   return db.transaction(() => {
     for (const m of untitled) db.run("UPDATE memories SET title = ? WHERE id = ?", [deriveTitle(m.content), m.id]);
     let accepted = 0;
@@ -177,7 +185,7 @@ export function runAutoAccept(): { accepted: number } {
   })();
 }
 
-/** Ids of `project`'s memories the janitor auto-accepted in the last AUTO_ACCEPT_DAYS that are still active. */
+/** Ids of `project`'s memories the janitor auto-accepted in the last AUTO_ACCEPT_NOTICE_DAYS that are still active. */
 export function listRecentlyAutoAccepted(project: string): number[] {
   return getDb()
     .query<{ id: number }, [string, string, string]>(
@@ -187,12 +195,13 @@ export function listRecentlyAutoAccepted(project: string): number[] {
           AND m.status = 'active' AND m.project_scope = ?
         ORDER BY a.memory_id`,
     )
-    .all(AUTO_ACCEPT_ACTOR, `-${AUTO_ACCEPT_DAYS} days`, project)
+    .all(AUTO_ACCEPT_ACTOR, `-${AUTO_ACCEPT_NOTICE_DAYS} days`, project)
     .map(r => r.id);
 }
 
 /**
- * Reject a pending memory — delete it and reset the context_item.
+ * Reject a pending memory — delete it. Its context_item stays in the project's
+ * context but is marked handled, so the next janitor run does not propose it again.
  */
 export function rejectMemory(memoryId: number): boolean {
   const db = getDb();
@@ -204,9 +213,8 @@ export function rejectMemory(memoryId: number): boolean {
 
   if (!mem || mem.status !== "pending") return false;
 
-  // Reset linked context_items back to active
   db.run(
-    "UPDATE context_items SET memory_id = NULL, status = 'active' WHERE memory_id = ?",
+    "UPDATE context_items SET memory_id = NULL, status = 'promoted' WHERE memory_id = ?",
     [memoryId],
   );
 

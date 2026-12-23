@@ -188,6 +188,7 @@ const DECAY_FIELDS = [
 
 const KEEPER_FIELDS = [
   { key: "ltm.promote.minImportance", label: "Promote Min Importance", placeholder: "3" },
+  { key: "ltm.promote.autoAcceptDays", label: "Accept Unreviewed After (days, 0 = never)", placeholder: "0" },
   { key: "ltm.janitor.intervalMinutes", label: "Auto-run Interval (minutes, 0 = disabled)", placeholder: "0" },
 ];
 

@@ -10,6 +10,7 @@ import { getDbPath, getSchemaPath } from "./paths.js";
 import { getMigrationFiles, runPendingMigrations, verifyRecordedChecksums } from "./migrations.js";
 import { applyConnectionPragmas, retryOnBusy } from "./sql.js";
 import { writeQueue } from "./lib/writeQueue.js";
+import { ensurePrivateDbFile } from "./lib/privateFiles.js";
 import { ensureCustomSqlite, loadExtensions, getCapabilities } from "./extensions.js";
 import { syncVecIndex } from "./vec/index.js";
 import { acquireJanitorLock } from "./janitor/lock.js";
@@ -41,6 +42,7 @@ export async function initDb(opts?: { dbPath?: string; schemaPath?: string }): P
   // Must run before the first Database opens to switch to an extension-enabled
   // system SQLite. No-op (degrades to FTS-only) when none is available.
   ensureCustomSqlite();
+  ensurePrivateDbFile(DB_PATH);
   const db = new Database(DB_PATH, { create: true });
   applyConnectionPragmas(db);
   loadExtensions(db);
@@ -154,6 +156,7 @@ export function getDb(): Database {
     const dir = dirname(DB_PATH);
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
     ensureCustomSqlite();
+    ensurePrivateDbFile(DB_PATH);
     _db = new Database(DB_PATH, { create: true });
     applyConnectionPragmas(_db);
     loadExtensions(_db);

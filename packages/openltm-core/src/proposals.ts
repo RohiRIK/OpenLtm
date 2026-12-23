@@ -3,12 +3,21 @@
  *
  * Proposals live as JSON files in ${CLAUDE_PLUGIN_DATA}/proposals/<session-id>.json.
  * Each file: { proposals: MemoryProposal[], generatedAt: number, project?: string }
+ *
+ * Decisions and gotchas the janitor promoted from project context wait in the
+ * database instead (status = 'pending'). They are listed here too, under the
+ * session id "promoted" with the memory id as index, so one review covers both.
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync, unlinkSync } from "fs";
 import { join } from "path";
 import { getClaudePluginDataDir } from "./project.js";
 import { learn } from "./db.js";
 import type { MemoryCategory } from "./db.js";
+import { getConfiguredDbPath } from "./shared-db.js";
+import { approveMemory, getPendingMemories, rejectMemory } from "./janitor/promote.js";
+
+/** `sessionId` of proposals that are pending rows in the database; their index is the memory id. */
+export const PROMOTED_SESSION_ID = "promoted";
 
 interface MemoryProposal {
   content: string;
@@ -51,12 +60,29 @@ function readProposalFile(path: string): ProposalFile | null {
   }
 }
 
+function listPromoted(): PendingProposal[] {
+  if (!existsSync(getConfiguredDbPath())) return []; // listing must not create a database
+  return getPendingMemories().filter((m) => m.source === "auto-promote").map((m) => ({
+    sessionId: PROMOTED_SESSION_ID,
+    index: m.id,
+    content: m.content,
+    category: m.category,
+    importance: m.importance,
+    source: "auto-promote",
+    generatedAt: Date.parse(`${m.created_at.replace(" ", "T")}Z`),
+    project: m.project_scope,
+  }));
+}
+
+/** True when `id` is a memory the janitor promoted that still waits for review. */
+function isPendingPromotion(id: number): boolean {
+  return listPromoted().some((p) => p.index === id);
+}
+
 export function listPendingProposals(): PendingProposal[] {
   const dir = getProposalsDir();
-  if (!existsSync(dir)) return [];
-
-  const results: PendingProposal[] = [];
-  for (const file of readdirSync(dir)) {
+  const results: PendingProposal[] = listPromoted();
+  for (const file of existsSync(dir) ? readdirSync(dir) : []) {
     if (!file.endsWith(".json")) continue;
     const sessionId = file.replace(/\.json$/, "");
     const data = readProposalFile(join(dir, file));
@@ -87,6 +113,7 @@ function proposalFilePath(sessionId: string): string | null {
 }
 
 export function acceptProposal(sessionId: string, index: number): boolean {
+  if (sessionId === PROMOTED_SESSION_ID) return isPendingPromotion(index) && approveMemory(index);
   const filePath = proposalFilePath(sessionId);
   if (!filePath) return false;
   const data = readProposalFile(filePath);
@@ -115,6 +142,7 @@ export function acceptProposal(sessionId: string, index: number): boolean {
 }
 
 export function rejectProposal(sessionId: string, index: number): boolean {
+  if (sessionId === PROMOTED_SESSION_ID) return isPendingPromotion(index) && rejectMemory(index);
   const filePath = proposalFilePath(sessionId);
   if (!filePath) return false;
   const data = readProposalFile(filePath);

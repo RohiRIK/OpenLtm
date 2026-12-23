@@ -22,6 +22,8 @@ export type {
 export { detectQueryIntent, recencyRanks, type QueryIntent } from "./recall/intent.js";
 export { adaptiveCutoff, matchStrengths, ADAPTIVE_DEFAULTS } from "./recall/adaptive.js";
 export { checkIntegrity, repairIntegrity } from "./integrity.js";
+export { damagedDbAdvice, isDamagedDbError, listBackups, restoreBackup } from "./backup.js";
+export type { BackupInfo, RestoreResult } from "./backup.js";
 export { buildCapsule, openCapsule, importCapsule, CAPSULE_FORMAT, CAPSULE_VERSION } from "./capsule.js";
 export { extractFacts, scanMemoryFacts, applyFacts, FACTS_COLLECTION, FACTS_FIELDS } from "./facts.js";
 export type { Fact, FactCandidate, ApplyFactsResult } from "./facts.js";
@@ -72,6 +74,7 @@ export { listStaleMemories, memoryStats } from "./stats.js";
 export type { StaleMemory, ListStaleOptions, MemoryStats } from "./stats.js";
 
 // Utilities
+export { ensurePrivateDbFile, usePrivateUmask, writePrivateFile } from "./lib/privateFiles.js";
 export { scrubSecrets, scrubOrRefuse, scrubForEgress, scrubForProvider, isEgressScrubFailed, SCRUB_FAILED_PLACEHOLDER, _forceScrubThrowForTesting } from "./secretsScrubber.js";
 export { PRIVATE_TAG, hasPrivateTag, filterPrivateMemories } from "./privacy.js";
 export { normalizeKey } from "./dedup.js";

@@ -1,5 +1,32 @@
 # Changelog
 
+## [2.27.0] — 2026-12-22
+
+### Added
+- **Daily backups.** The janitor copies the database once a day, checks the copy, and keeps the newest 5. Until now a backup was made only by a version upgrade, a repair or a collection change. `LTM_BACKUP_RETENTION` changes the number (its default was 1); `0` turns the daily ones off.
+- **`ltm backup`** lists, makes and restores backups. `ltm backup restore latest` picks the newest healthy one, refuses while an agent has the database open, and keeps the replaced database. `/openltm:admin backup` covers it in Claude Code.
+- A [comparison with Claude Code's built-in memory](docs/19-built-in-memory.md) and the benchmark behind it, `bun run bench:builtin`.
+
+### Fixed
+- **Two agents saving the same fact at the same moment.** One of them got `UNIQUE constraint failed`. The existing memory is now reinforced. Fixed in Hermes too.
+- **Local embedding servers on another port.** The janitor ignored `LTM_LLAMA_CPP_URL` and always tried port 8080, so older memories silently got no vectors. With a model other than bge-m3 it also computed every vector again on each run.
+- **A damaged database is reported.** `ltm doctor` crashed on one and SessionStart said nothing. Both now say what is wrong and give the restore command.
+- When two agents share a database and one has an older OpenLTM, the older one now says to update it instead of "no matching migration file". The message appears from this version on.
+
+## [2.26.0] — 2026-12-22
+
+### Security
+- **Your memories are readable by you only.** The database and its backups were created with the default file mode, so other users on the same machine could read them, including memories tagged `private` and API keys saved in settings. New files are owner-only, and an existing database is tightened when it is next opened. `config.json`, summaries, proposals and logs are covered too. Set `LTM_DB_SHARED=1` to keep a deliberately shared database shared.
+- **Nothing the janitor promotes becomes a memory without your approval.** Unreviewed decisions and gotchas used to be accepted after 7 days. They now wait. To get the old behaviour, set `ltm.promote.autoAcceptDays` to `7`.
+- A crafted shell command could freeze the commit-detection hook, and long runs of slashes could slow path handling.
+- Updated `hono`, `@hono/node-server`, `fast-uri`, `ip-address`, `qs` and the dashboard's `sharp`.
+
+### Fixed
+- Promoted memories waiting for review were visible only in the dashboard. The `proposals` tool, `/openltm:memory propose`, the MemoryReview skill and the SessionStart notice now include them.
+- Rejecting a promoted memory sticks. The next janitor run used to propose it again.
+- Commits made with quoted or escaped git options, such as `git -c user.name="A B" commit`, are detected.
+- A cron schedule for a path containing a backslash before `%` is escaped correctly.
+
 ## [2.25.0] — 2026-12-22
 
 ### Fixed

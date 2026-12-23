@@ -115,6 +115,25 @@ backs the database up, then re-records those checksums. No migration SQL runs an
 
 ---
 
+### "this database was upgraded by a newer OpenLTM"
+
+Two agents share one database and one of them has an older OpenLTM. Update the older one. Nothing is wrong with the database, and restoring a backup is not needed.
+
+---
+
+## The database is damaged ("file is not a database", "disk image is malformed")
+
+SessionStart and `ltm doctor` say so and print the command. Close every agent and the graph server, then in a terminal:
+
+```
+LTM_DB_PATH=<path to openltm.db> bunx @rohirik/openltm-core backup list
+LTM_DB_PATH=<path to openltm.db> bunx @rohirik/openltm-core backup restore latest
+```
+
+The damaged file is kept next to the restored one as `*.before-restore-*`. Memories saved after the backup was taken are not in it.
+
+---
+
 ## A hook error appears in the UI but everything works
 
 Claude Code labels `additionalContext` injections from `PreToolUse` hooks as errors in its display line even when the hook exits 0 with valid output. If the hook produced the expected result, this message is cosmetic — ignore it.

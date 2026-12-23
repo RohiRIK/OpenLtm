@@ -23,6 +23,7 @@ import { listStaleMemories, memoryStats } from "../stats.js";
 import { MEMORY_ORIGINS, ORIGIN_PARAM_DESCRIPTION } from "../origin.js";
 import { traverseGraph, buildReasoningContext } from "../graph.js";
 import { categorise } from "../recall/categorise.js";
+import { usePrivateUmask } from "../lib/privateFiles.js";
 import { scrubForEgress, SCRUB_FAILED_PLACEHOLDER } from "../secretsScrubber.js";
 import { RECALLED_MEMORY_NOTICE } from "../memoryFrame.js";
 import { hasPrivateTag, notPrivateSql } from "../privacy.js";
@@ -528,7 +529,7 @@ export function buildMcpServer(options: McpServerOptions = {}): McpServer {
     "proposals",
     {
       title: "Review memory proposals",
-      description: "Review memories proposed by end-of-session evaluation before they are stored. action=list shows pending proposals, each identified by session_id + index; accept stores one as a memory, reject discards it. Indexes shift after each accept/reject — list again before the next one.",
+      description: "Review memory proposals waiting for approval: ones written by end-of-session evaluation, and decisions or gotchas the janitor promoted from project context (session_id \"promoted\"). action=list shows them, each identified by session_id + index; accept stores one as a memory, reject discards it. Accept only what the user approved. Indexes shift after each accept/reject, except under \"promoted\" — list again before the next one.",
       inputSchema: {
         action: z.enum(["list", "accept", "reject"]).describe("list pending proposals, or accept / reject one"),
         session_id: z.string().optional().describe("Proposal session_id from action=list (required for accept/reject)"),
@@ -849,6 +850,7 @@ export function buildMcpServer(options: McpServerOptions = {}): McpServer {
 
 /** Connect the LTM MCP server to stdio. Resolves once the transport is up. */
 export async function startMcpServer(options: McpServerOptions = {}): Promise<void> {
+  usePrivateUmask();
   process.on("unhandledRejection", (err) => {
     process.stderr.write(`[ltm-mcp] Unhandled rejection: ${err}\n`);
   });

@@ -128,13 +128,21 @@ describe("cli/janitor — run with no servers (in-process)", () => {
     const pending = db.query<{ source: string }, []>("SELECT source FROM memories WHERE status = 'pending' AND source LIKE 'dedup:%'").all();
     expect(pending.map((p) => p.source)).toEqual([`dedup:${ids[0]}:${ids[1]}`]);
 
-    // Week-old unreviewed auto-promote accepted (and audited); newer one stays pending; both titled.
-    expect(out.accept.accepted).toBe(1);
+    // Nothing unreviewed is accepted by default, however old; both get a title.
+    expect(out.accept.accepted).toBe(0);
     const row = (id: number) => db.query<{ status: string; title: string }, [number]>("SELECT status, title FROM memories WHERE id = ?").get(id)!;
-    expect(row(stalePending)).toEqual({ status: "active", title: "Janitor CLI test: the old pending gotcha" });
+    expect(row(stalePending)).toEqual({ status: "pending", title: "Janitor CLI test: the old pending gotcha" });
     expect(row(freshPending)).toEqual({ status: "pending", title: "Janitor CLI test: the new pending gotcha" });
-    const { listRecentlyAutoAccepted } = await import("../../janitor/promote.js");
+    const { listRecentlyAutoAccepted, runAutoAccept } = await import("../../janitor/promote.js");
+    expect(listRecentlyAutoAccepted("jproj")).toEqual([]);
+
+    // Opt-in: only the one older than the limit is accepted, and it is audited.
+    db.run("INSERT INTO settings (key, value) VALUES ('ltm.promote.autoAcceptDays', '7')");
+    expect(runAutoAccept()).toEqual({ accepted: 1 });
+    expect([row(stalePending).status, row(freshPending).status]).toEqual(["active", "pending"]);
     expect(listRecentlyAutoAccepted("jproj")).toEqual([stalePending]);
+    db.run("UPDATE settings SET value = 'soon' WHERE key = 'ltm.promote.autoAcceptDays'");
+    expect(runAutoAccept()).toEqual({ accepted: 0 });
 
     // Promoted context item carries a derived title and an origin.
     const promoted = db.query<{ title: string; origin: string }, []>("SELECT title, origin FROM memories WHERE content LIKE '%promote me with a title%'").get();

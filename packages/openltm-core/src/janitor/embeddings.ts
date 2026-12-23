@@ -7,12 +7,12 @@ import { getDb, getSetting } from "../shared-db.js";
 import { setEmbedding, getEmbedding, listMemoryIdsMissingEmbedding, listMemoryIdsNeedingEmbedding } from "../dao/embeddings.js";
 import { scrubForProvider } from "../secretsScrubber.js";
 import { hasPrivateTag } from "../privacy.js";
-import { llamaCppModel, LLAMACPP_DEFAULT_DIM } from "../providers/llamacpp.js";
+import { llamaCppDim } from "../providers/llamacpp.js";
 import { cohereEmbedding } from "./providers/cohere.js";
 import { geminiEmbedding, getEmbedModel as geminiEmbedModel } from "./providers/gemini.js";
 import { GEMINI_EMBED_DIM } from "../providers/gemini.js";
 import { ollamaEmbedding } from "./providers/ollama.js";
-import { llamacppEmbedding } from "./providers/llamacpp.js";
+import { llamacppEmbedding, getEmbedModel as llamacppEmbedModel } from "./providers/llamacpp.js";
 import { openaiEmbedding } from "./providers/openai.js";
 import { openrouterEmbedding } from "./providers/openrouter.js";
 import {
@@ -110,7 +110,7 @@ export async function embedMissingMemories(
   // llama.cpp is the default. Re-embed rows stamped for another model/dim
   // so a Gemini install does not mix 768-d vectors with bge-m3.
   const missingIds = provider.name === "llamacpp"
-    ? listMemoryIdsNeedingEmbedding(db, llamaCppModel(), LLAMACPP_DEFAULT_DIM, 10_000)
+    ? listMemoryIdsNeedingEmbedding(db, llamacppEmbedModel(), llamaCppDim(llamacppEmbedModel()), 10_000)
     // Gemini too: its previous default model was shut down, so old vectors match no query.
     : provider.name === "gemini"
       ? listMemoryIdsNeedingEmbedding(db, geminiEmbedModel(), GEMINI_EMBED_DIM, 10_000)

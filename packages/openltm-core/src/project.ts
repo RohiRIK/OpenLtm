@@ -100,11 +100,14 @@ export function getLegacyRegistryPath(): string {
  * to its own legacy name and split one repo into several projects).
  */
 export function normalizeProjectName(s: string): string {
-  return s.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "");
+  return s.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
 }
 
 function stripTrailingSep(p: string): string {
-  return p.length > 1 ? p.replace(/[\\/]+$/, "") : p;
+  if (p.length <= 1) return p;
+  let end = p.length;
+  while (end > 0 && (p[end - 1] === "/" || p[end - 1] === "\\")) end--;
+  return p.slice(0, end);
 }
 
 /** Raw last path segment — the name Pi, OpenCode and OpenClaw used before unified identity. */

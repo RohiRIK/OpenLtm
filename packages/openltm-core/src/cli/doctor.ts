@@ -58,7 +58,15 @@ export async function runDoctorCommand(argv: string[]): Promise<DoctorCommandRes
   const opts = { deep: argv.includes("--deep"), activeModel: embedding.activeModel };
 
   const { waitForInit, getDb, getConfiguredDbPath } = await import("../shared-db.js");
-  await waitForInit();
+  try {
+    await waitForInit();
+  } catch (err) {
+    const { damagedDbAdvice, isDamagedDbError } = await import("../backup.js");
+    const message = (err as Error).message;
+    const advice = isDamagedDbError(err) ? damagedDbAdvice(getConfiguredDbPath()) : null;
+    if (json) return { exitCode: 1, output: JSON.stringify({ ok: false, error: message, advice, databasePath: getConfiguredDbPath() }, null, 2) };
+    return { exitCode: 1, output: `  Database: ${JSON.stringify(getConfiguredDbPath())}\n  ✗ Cannot open it: ${message}${advice ? `\n\n${advice.replace(/^/gm, "  ")}` : ""}` };
+  }
   const db = getDb();
   const runtime = {
     databasePath: getConfiguredDbPath(),

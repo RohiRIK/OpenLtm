@@ -3,6 +3,7 @@
  * Shared utilities for Claude Code hooks.
  */
 
+import { usePrivateUmask } from "../../packages/openltm-core/src/lib/privateFiles.js";
 import { existsSync, readFileSync, writeFileSync } from "fs";
 import { logHook } from "./hookLogger.js";
 
@@ -16,6 +17,7 @@ export async function safeRun<T>(
   label: string,
   fn: () => Promise<T>,
 ): Promise<{ ok: true; value: T } | { ok: false; error: Error }> {
+  usePrivateUmask(); // summaries, proposals and logs hold memory text
   try {
     const value = await fn();
     return { ok: true, value };

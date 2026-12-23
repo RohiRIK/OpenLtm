@@ -419,7 +419,7 @@ describe("mcp/server — learn never sends a private memory to the categorise LL
       json(await call(client, "learn", { content: "Narwhal quarterly offsite moved to Lisbon", tags: ["private"] }));
       expect(sent.filter((s) => s.includes("Narwhal"))).toEqual([]);
       json(await call(client, "learn", { content: "Narwhal annual offsite moved to Porto" }));
-      expect(sent.some((s) => s.includes("api.anthropic.com") && s.includes("Narwhal annual"))).toBe(true);
+      expect(sent.some((s) => s.startsWith("https://api.anthropic.com/") && s.includes("Narwhal annual"))).toBe(true);
     } finally {
       globalThis.fetch = savedFetch;
       if (savedKey === undefined) delete process.env.ANTHROPIC_API_KEY;

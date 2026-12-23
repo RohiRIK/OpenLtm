@@ -828,7 +828,7 @@ export function learn(input: LearnInput): LearnResult {
   }
   const title = agentTitle || deriveTitle(content);
 
-  const result = db.run(
+  const insert = () => db.run(
     `INSERT INTO memories (content, title, category, importance, confidence, source, project_scope, dedup_key, created_by, workspace_id, agent_id, origin, occurred_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
@@ -847,6 +847,15 @@ export function learn(input: LearnInput): LearnResult {
       occurredAt,
     ]
   );
+  let result: ReturnType<typeof insert>;
+  try {
+    result = insert();
+  } catch (err) {
+    // Another process stored the same text after the lookup above. Nothing was
+    // written here yet, so start over: this time it is found and reinforced.
+    if (db.query("SELECT 1 FROM memories WHERE dedup_key=?").get(dedupKey)) return learn(input);
+    throw err;
+  }
 
   const newId = Number(result.lastInsertRowid);
 

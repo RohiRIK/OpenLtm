@@ -10,6 +10,7 @@ import { embedMissingMemories } from "./embeddings.js";
 import { runPromote, runAutoAccept, type PromoteResult } from "./promote.js";
 import { detectContradictions, stageContradictions } from "./supersedes.js";
 import { runArchive, type ArchiveResult } from "./archive.js";
+import { backupIfDue } from "../backup.js";
 import { SETTING_KEYS, getDefault } from "./providers/types.js";
 
 export interface JanitorStatus {
@@ -29,11 +30,13 @@ export interface JanitorRunResult {
   timestamp: string;
   /** Duration in milliseconds. */
   durationMs: number;
+  /** Path of the routine backup taken first, or null when the last one is under a day old. */
+  backup: string | null;
   embed: { embedded: number };
   decay: DecayResult;
   archive: ArchiveResult;
   promote: PromoteResult;
-  /** Pending auto-promoted memories accepted after AUTO_ACCEPT_DAYS unreviewed. */
+  /** Pending auto-promoted memories accepted unreviewed (0 unless ltm.promote.autoAcceptDays is set). */
   accept: { accepted: number };
   /** Contradiction pairs newly staged for review. */
   conflicts: { staged: number };
@@ -66,10 +69,11 @@ export async function runJanitorExclusive(): Promise<JanitorRunResult | null> {
 
 /**
  * Run all janitor tasks in sequence:
+ * 0. Back the database up, at most once a day
  * 1. Embed missing memories (required for dedup)
  * 2. Decay stale memories
  * 3. Archive evicted deprecated memories
- * 4. Promote eligible context_items, then auto-accept week-old unreviewed ones
+ * 4. Promote eligible context_items, then auto-accept old unreviewed ones when the owner opted in
  * 5. Stage contradictions per project scope
  * 6. Find duplicates (no auto-merge without LLM verification)
  */
@@ -82,6 +86,7 @@ export async function runJanitor(): Promise<JanitorRunResult> {
   const startTime = Date.now();
   const errors: string[] = [];
 
+  let backupPath: string | null = null;
   let embedCount = 0;
   let decayResult: DecayResult = { refreshed: 0, deprecated: 0 };
   let archiveResult: ArchiveResult = { archived: 0 };
@@ -99,6 +104,13 @@ export async function runJanitor(): Promise<JanitorRunResult> {
   };
 
   try {
+    // 0. Routine backup, before anything below changes a row
+    try {
+      backupPath = await backupIfDue(getDb());
+    } catch (e) {
+      errors.push(`backup: ${String(e)}`);
+    }
+
     // 1. Embed missing memories
     try {
       embedCount = await embedMissingMemories();
@@ -127,7 +139,7 @@ export async function runJanitor(): Promise<JanitorRunResult> {
       errors.push(`promote: ${String(e)}`);
     }
 
-    // 4b. Auto-accept pending auto-promoted memories nobody reviewed in a week
+    // 4b. Auto-accept old unreviewed promotions (opt-in; off by default)
     try {
       accepted = runAutoAccept().accepted;
     } catch (e) {
@@ -165,6 +177,7 @@ export async function runJanitor(): Promise<JanitorRunResult> {
   const result: JanitorRunResult = {
     timestamp: new Date().toISOString(),
     durationMs: Date.now() - startTime,
+    backup: backupPath,
     embed: { embedded: embedCount },
     decay: decayResult,
     archive: archiveResult,

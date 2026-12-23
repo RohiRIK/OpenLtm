@@ -251,8 +251,33 @@ def apply_connection_pragmas(conn: sqlite3.Connection, max_retries: int = 8) -> 
         raise last
 
 
+def ensure_private_db_file(path: str) -> None:
+    """Owner-only access to a database file. Mirrors core's lib/privateFiles.ts; LTM_DB_SHARED=1 opts out."""
+    if path == ":memory:" or os.environ.get("LTM_DB_SHARED") == "1":
+        return
+    try:
+        os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+        return
+    except FileExistsError:
+        pass
+    except OSError:
+        return  # let SQLite report the real problem
+    p = Path(path)
+    try:
+        mode = p.stat().st_mode & 0o777
+        if not mode & 0o077:
+            return
+        p.chmod(mode & 0o700)
+        for f in p.parent.iterdir():
+            if f.name in (f"{p.name}-wal", f"{p.name}-shm") or f.name.startswith(f"{p.name}.bak-"):
+                f.chmod(f.stat().st_mode & 0o700)
+    except OSError:
+        pass  # another owner, or a filesystem without modes
+
+
 def connect(db_path: Path) -> sqlite3.Connection:
     """Open a connection to the OpenLTM database with WAL mode."""
+    ensure_private_db_file(str(db_path))
     conn = sqlite3.connect(str(db_path), timeout=BUSY_TIMEOUT_SEC)
     conn.row_factory = sqlite3.Row
     apply_connection_pragmas(conn)
@@ -397,13 +422,12 @@ def learn(
             conn.commit()
         return result
 
-    # Check for existing (exact key)
-    existing = conn.execute(
-        "SELECT id, confirm_count FROM memories WHERE dedup_key = ?", (dedup,)
-    ).fetchone()
-
-    if existing:
-        # Reinforce
+    def _reinforce_exact() -> dict | None:
+        existing = conn.execute(
+            "SELECT id, confirm_count FROM memories WHERE dedup_key = ?", (dedup,)
+        ).fetchone()
+        if not existing:
+            return None
         new_count = existing["confirm_count"] + 1
         conn.execute(
             """UPDATE memories SET
@@ -418,6 +442,10 @@ def learn(
         )
         conn.commit()
         return _done({"action": "reinforced", "id": existing["id"], "confirm_count": new_count})
+
+    reinforced = _reinforce_exact()
+    if reinforced:
+        return reinforced
 
     # Semantic dedup pass
     if embedder is not None:
@@ -456,14 +484,22 @@ def learn(
             logger.debug("OpenLTM semantic dedup failed: %s", e)
 
     # Insert new
-    cursor = conn.execute(
-        """INSERT INTO memories
-           (content, title, category, importance, dedup_key, project_scope,
-            workspace_id, agent_id, created_at, last_confirmed_at, last_used_at, origin, occurred_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (content, title, category, importance, dedup, project,
-         workspace_id, agent_id, now, now, now, origin, event_time),
-    )
+    try:
+        cursor = conn.execute(
+            """INSERT INTO memories
+               (content, title, category, importance, dedup_key, project_scope,
+                workspace_id, agent_id, created_at, last_confirmed_at, last_used_at, origin, occurred_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (content, title, category, importance, dedup, project,
+             workspace_id, agent_id, now, now, now, origin, event_time),
+        )
+    except sqlite3.IntegrityError:
+        # Another process stored the same text after the lookup above.
+        conn.rollback()
+        reinforced = _reinforce_exact()
+        if reinforced:
+            return reinforced
+        raise
     memory_id = cursor.lastrowid
     if memory_id is None:
         conn.commit()

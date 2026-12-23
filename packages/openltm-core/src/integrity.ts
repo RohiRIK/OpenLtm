@@ -79,7 +79,7 @@ function checkSqlite(db: Database, deep: boolean): IntegrityCheck {
   const ok = rows.length === 1 && rows[0] === "ok";
   return ok
     ? { id: "sqlite", ok, message: `SQLite ${pragma}: ok` }
-    : { id: "sqlite", ok, message: `SQLite ${pragma} found ${rows.length} problem(s): ${rows.slice(0, 3).join("; ")}. Restore the latest openltm.db.bak-* backup`, count: rows.length };
+    : { id: "sqlite", ok, message: `SQLite ${pragma} found ${rows.length} problem(s): ${rows.slice(0, 3).join("; ")}. Run 'ltm backup restore latest' to go back to the newest healthy backup`, count: rows.length };
 }
 
 function foreignKeyViolations(db: Database): Array<{ table: string; rowid: number; parent: string }> {

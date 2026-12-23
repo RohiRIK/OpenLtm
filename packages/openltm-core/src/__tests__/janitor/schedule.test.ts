@@ -118,6 +118,9 @@ describe("renderers", () => {
     const cron = renderCron(odd).activate[1]!;
     expect(cron).toContain("cd '/home/me/100\\% $HOME' && LTM_DB_PATH='/home/me/100\\% $HOME/openltm.db'");
     expect(cron.replace(/\\%/g, "")).not.toContain("%");
+    // cron consumes `\\` as one escape, so a backslash must never sit right before an escaped %.
+    const slash = renderCron({ ...spec, dbPath: "/home/me/a\\%b/openltm.db" }).activate[1]!;
+    expect(slash).toContain("cd '/home/me/a\\''\\%b'");
   });
 
   it("bakes --interval-minutes in only when one was chosen", () => {

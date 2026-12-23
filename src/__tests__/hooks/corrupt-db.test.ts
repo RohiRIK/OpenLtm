@@ -29,6 +29,7 @@ describe("hooks with a corrupt database", () => {
     expect(exitCode).toBe(0);
     expect(stderr).toContain("file is not a database");
     expect(stdout).toContain("LTM Active");
+    expect(stdout).toContain("The memory database is damaged");
   });
 
   it("UserPromptSubmit exits 0 and injects nothing", async () => {

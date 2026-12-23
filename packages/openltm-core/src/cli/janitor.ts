@@ -3,7 +3,7 @@
  *
  * Curates the LTM SQLite database without graph-server and without Honker.
  * `run` calls the same `runJanitor()` pipeline the server uses:
- *   embed backfill → decay → archive → promote → dedup *suggestions* (pending
+ *   daily backup → embed backfill → decay → archive → promote → dedup *suggestions* (pending
  *   rows for review; nothing is auto-merged or superseded).
  *
  * DB path: --db > LTM_DB_PATH > CLAUDE_PLUGIN_DATA/openltm.db > dev fallback
@@ -252,16 +252,17 @@ async function runOnce(parsed: ParsedJanitorArgs): Promise<JanitorCommandResult>
     if (parsed.quiet) {
       return {
         exitCode,
-        output: `[${r.timestamp}] janitor ${exitCode === 0 ? "ok" : "errors"} embed=${r.embed.embedded} decay=${r.decay.refreshed}/${r.decay.deprecated} archive=${r.archive.archived} promote=${r.promote.promoted} accept=${r.accept.accepted} conflicts=${r.conflicts.staged} dedup=${r.dedup.candidatesFound} (${r.durationMs}ms)${r.errors.length ? ` errors=${JSON.stringify(r.errors)}` : ""}`,
+        output: `[${r.timestamp}] janitor ${exitCode === 0 ? "ok" : "errors"} backup=${r.backup ? "new" : "recent"} embed=${r.embed.embedded} decay=${r.decay.refreshed}/${r.decay.deprecated} archive=${r.archive.archived} promote=${r.promote.promoted} accept=${r.accept.accepted} conflicts=${r.conflicts.staged} dedup=${r.dedup.candidatesFound} (${r.durationMs}ms)${r.errors.length ? ` errors=${JSON.stringify(r.errors)}` : ""}`,
       };
     }
     const lines = [
       `  janitor run ${exitCode === 0 ? "complete" : "finished with errors"} in ${r.durationMs}ms (db: ${dbPath})`,
+      `    backup:  ${r.backup ?? "not due"}`,
       `    embed:   ${r.embed.embedded} new vectors`,
       `    decay:   ${r.decay.refreshed} refreshed, ${r.decay.deprecated} deprecated`,
       `    archive: ${r.archive.archived} archived`,
       `    promote: ${r.promote.promoted} promoted of ${r.promote.scanned} scanned`,
-      `    accept:  ${r.accept.accepted} auto-accepted (pending over a week)`,
+      `    accept:  ${r.accept.accepted} auto-accepted`,
       `    conflicts: ${r.conflicts.staged} staged for review`,
       `    dedup:   ${r.dedup.pairsCompared} pairs compared, ${r.dedup.candidatesFound} suggestions (pending review — nothing merged)`,
       ...r.errors.map((e) => `    error:   ${e}`),
