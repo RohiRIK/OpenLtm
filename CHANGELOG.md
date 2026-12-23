@@ -7,6 +7,9 @@
 - **The setup guide started bge-m3 in the wrong mode.** It said `--pooling mean`; the model needs `--pooling cls`. If you followed it, restart `llama-server` with `--pooling cls` ([how](docs/15-local-embeddings.md#already-running-with---pooling-mean)).
 - **Stored vectors follow the server.** When `llama-server` starts returning different vectors under the same model name, the janitor now notices and rebuilds the stored ones. Until now it kept comparing old vectors with new ones.
 
+### Changed
+- Updated Next.js and typebox.
+
 ## [2.27.0] — 2026-12-22
 
 ### Added
