@@ -11,6 +11,11 @@ export const LLAMACPP_DEFAULT_MODEL = "bge-m3";
 /** bge-m3 dense size. Overwritten from the first vector if the server disagrees. */
 export const LLAMACPP_DEFAULT_DIM = 1024;
 
+/** Vector size to expect from a model; null when only the server knows it. */
+export function llamaCppDim(model: string): number | null {
+  return model === LLAMACPP_DEFAULT_MODEL ? LLAMACPP_DEFAULT_DIM : null;
+}
+
 const PROBE_TIMEOUT_MS = 400;
 
 const NEGATIVE_PROBE_TTL_MS = 60_000;

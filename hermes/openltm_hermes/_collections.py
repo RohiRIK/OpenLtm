@@ -1070,8 +1070,15 @@ def search_records(conn: sqlite3.Connection, query: str, *, project: Optional[st
 
 # ─── Vectors (same columns and fusion as core's collections/embeddings.ts) ────
 
-_SEMANTIC_MIN_SIMILARITY = 0.5
+_SEMANTIC_FLOOR = 0.5
+_BGE_M3_SEMANTIC_FLOOR = 0.4  # its right answers score lower; same as core's recall/semanticFloor.ts
 _RRF_K = 60
+
+
+def _semantic_floor(model: Optional[str]) -> float:
+    """Lowest cosine similarity a vector hit needs. Matches ``bge-m3:latest`` and ``BAAI/bge-m3`` too."""
+    is_bge_m3 = re.search(r"(^|/)bge-m3(?![a-z0-9])", model or "", re.IGNORECASE)
+    return _BGE_M3_SEMANTIC_FLOOR if is_bge_m3 else _SEMANTIC_FLOOR
 
 
 def record_search_text(conn: sqlite3.Connection, record_id: int) -> Optional[str]:
@@ -1110,7 +1117,8 @@ def _vector_hits(conn: sqlite3.Connection, vec: list[float], model: Optional[str
         (model, project or ""),
     ).fetchall()
     hits = [(r[0], _cosine(vec, _blob_to_vec(r[1]))) for r in rows]
-    hits = [h for h in hits if h[1] >= _SEMANTIC_MIN_SIMILARITY]
+    floor = _semantic_floor(model)
+    hits = [h for h in hits if h[1] >= floor]
     hits.sort(key=lambda h: -h[1])
     return hits[:top_n]
 

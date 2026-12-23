@@ -302,6 +302,13 @@ def test_record_vectors_and_hybrid_recall(provider):
     assert vec[1] == 1.0 and vec[2] < 0.5
 
 
+def test_semantic_floor_is_lower_for_bge_m3_only():
+    for name in ("bge-m3", "bge-m3:latest", "BAAI/bge-m3", "bge-m3-Q8_0.gguf"):
+        assert col._semantic_floor(name) == 0.4
+    for name in ("nomic-embed-text", "bge-m30", None):
+        assert col._semantic_floor(name) == 0.5
+
+
 def test_managed_indexes_match_core_naming(conn):
     conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('collections.index_min_records', '3')") if conn.execute(
         "SELECT 1 FROM sqlite_master WHERE name='settings'").fetchone() else conn.execute(
