@@ -63,7 +63,7 @@ The main variables at a glance. Sections below give details and defaults.
 Default is local llama.cpp. OpenLTM does not download a model. Start a server, then leave `LTM_EMBED_PROVIDER` unset ([step-by-step setup](15-local-embeddings.md), including running it as a service; `/openltm:doctor` checks it):
 
 ```bash
-llama-server -m bge-m3.gguf --embeddings --pooling mean --port 8080
+llama-server -m bge-m3.gguf --embeddings --pooling cls --port 8080
 ```
 
 Resolution order:

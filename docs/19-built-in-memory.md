@@ -37,9 +37,9 @@ The built-in column follows the official docs as read on 2026-12-23.
 | Memories in the project | Built-in: share of the index loaded | OpenLTM, same words: on the prompt / with `recall` | OpenLTM, other words: on the prompt / with `recall` |
 |---:|---:|---:|---:|
 | 35 | 100% | 92% / 100% | 10% / 27% |
-| 100 | 100% | 92% / 100% | 7% / 27% |
-| 200 | 84% | 88% / 100% | 7% / 27% |
-| 700 | 21% | 82% / 90% | 3% / 20% |
+| 100 | 100% | 88% / 100% | 10% / 27% |
+| 200 | 88% | 86% / 98% | 3% / 27% |
+| 700 | 21% | 82% / 92% | 3% / 20% |
 
 "Same words" is 50 prompts that share vocabulary with the memory they need. "Other words" is 30 prompts that ask for the same memories in different vocabulary, such as "which linter should I run?" for a memory about Ruff.
 
@@ -49,14 +49,25 @@ What this says:
 - **Past the limit, built-in memory stops seeing part of the list.** OpenLTM still finds most memories when the prompt shares words with them, from an index of about 2 KB.
 - **OpenLTM's weak spot is different wording.** The default search matches words. If you ask in other words, it usually misses.
 
-[Search by meaning](15-local-embeddings.md) is meant for that last case. With a small test model (all-MiniLM-L6-v2) it raised "other words" from 27% to only 33% at 35 memories. The model itself ranked the right memory in its top 10 for all 30 prompts; `recall` then dropped most of them, because it ignores matches under a fixed similarity of 0.5 and this model scores lower. Lowering that limit fixed this test but made results slightly worse on a public benchmark (LoCoMo, 4 conversations: a right memory in the top 10 for 66.7% of questions instead of 69.1%), so we left it alone for now. We have not run it with bge-m3, the model the setup guide recommends.
+[Search by meaning](15-local-embeddings.md) is meant for that last case. The same prompts through `recall`, with the bge-m3 setup from the guide:
+
+| Memories in the project | Other words, word search only | Other words, with bge-m3 | Same words, with bge-m3 |
+|---:|---:|---:|---:|
+| 35 | 27% | 97% | 100% |
+| 100 | 27% | 77% | 100% |
+| 200 | 27% | 60% | 100% |
+| 700 | 20% | 50% | 98% |
+
+On LoCoMo, a public benchmark of long conversations, a right memory is in the top 10 for 70.7% of questions with bge-m3 and 69.3% without it.
+
+bge-m3 helps most in small and medium projects. At 700 memories the model by itself puts the right one in its top 10 for only 16 of the 30 prompts, so about half are still missed. It does not change what is added to each prompt: that search never calls an embedding server.
 
 ### Limits of this benchmark
 
 - The "same words" prompts are the ones the prompt hook was tuned on, so expect lower numbers in your projects.
 - We wrote both prompt sets. They are small.
 - Built-in memory is modelled at its best, with one line per memory holding the full text. In real use Claude has to notice the line, and it is asked to shorten a long index, so notes may be merged or dropped before they fall off the end.
-- The filler memories come from this repo's changelog and docs, so the numbers move a little as those change. These are from 2.27.0.
+- The filler memories come from this repo's changelog and docs, so the numbers move a little as those change. These are from 2.27.1.
 
 A fair test of answers needs a model to do the same tasks with each kind of memory. We have not run that yet.
 

@@ -1046,8 +1046,6 @@ export function buildFtsQuery(query: string): string | null {
 /** Embedding search used by hybrid recall: hits best-first, similarity in [0,1]. */
 export type RecallSemanticSearch = (query: string, topN: number, project?: string) => Promise<Array<{ id: number; similarity: number }>>;
 
-/** Minimum cosine similarity for a semantic hit to join the candidate set. */
-const SEMANTIC_MIN_SIMILARITY = 0.5;
 /** A slow provider must not stall recall: past this budget, recall is FTS-only. */
 const SEMANTIC_TIMEOUT_MS = 2_000;
 
@@ -1068,7 +1066,7 @@ async function resolveSemanticSearch(enabled: boolean | undefined): Promise<Reca
   const { explicitEmbedProvider } = await import("./providers/embeddingProvider.js");
   if ((explicitEmbedProvider() ?? cfg.embeddings?.provider) === "disabled") return null;
   const { getSimilarMemories } = await import("./embeddings.js");
-  return (query, topN, project) => getSimilarMemories(query, topN, SEMANTIC_MIN_SIMILARITY, { project });
+  return (query, topN, project) => getSimilarMemories(query, topN, undefined, { project });
 }
 
 /** Run the semantic retriever. Never rejects: any failure or timeout yields []. */

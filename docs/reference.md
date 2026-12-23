@@ -57,7 +57,7 @@ All commands: [Commands](05-commands.md).
 Optional. Without it, recall uses full-text search only:
 
 ```bash
-llama-server -m bge-m3.gguf --embeddings --pooling mean --port 8080
+llama-server -m bge-m3.gguf --embeddings --pooling cls --port 8080
 ```
 
 Run `/openltm:doctor` to confirm semantic recall is on. Five-minute guide: [Local embeddings](15-local-embeddings.md).

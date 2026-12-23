@@ -7,6 +7,9 @@ import { getDb, getSetting } from "../shared-db.js";
 import { setEmbedding, getEmbedding, listMemoryIdsMissingEmbedding, listMemoryIdsNeedingEmbedding } from "../dao/embeddings.js";
 import { scrubForProvider } from "../secretsScrubber.js";
 import { hasPrivateTag } from "../privacy.js";
+import { hasRetiredRecords, retireChangedVectors } from "../changedVectors.js";
+import { backfillRecordEmbeddings } from "../collections/embeddings.js";
+import { semanticFloor } from "../recall/semanticFloor.js";
 import { llamaCppDim } from "../providers/llamacpp.js";
 import { cohereEmbedding } from "./providers/cohere.js";
 import { geminiEmbedding, getEmbedModel as geminiEmbedModel } from "./providers/gemini.js";
@@ -107,6 +110,12 @@ export async function embedMissingMemories(
   const db = getDb();
   const provider = getEmbeddingProvider();
 
+  if (provider.name === "llamacpp") {
+    const model = llamacppEmbedModel();
+    await retireChangedVectors(db, model, async (text) => (await provider.embed({ texts: [text] })).vectors[0] ?? null);
+    if (hasRetiredRecords(db, model)) await backfillRecordEmbeddings(db);
+  }
+
   // llama.cpp is the default. Re-embed rows stamped for another model/dim
   // so a Gemini install does not mix 768-d vectors with bge-m3.
   const missingIds = provider.name === "llamacpp"
@@ -162,13 +171,13 @@ export async function embedMissingMemories(
  * Find memories semantically similar to a query string.
  * @param query - Text to search for
  * @param topK - Max number of results
- * @param minSimilarity - Minimum cosine similarity threshold (0.0 to 1.0)
+ * @param minSimilarity - Minimum cosine similarity threshold (0.0 to 1.0); default: the model's own floor
  * @returns Array of {id, content, similarity} sorted by similarity desc
  */
 export async function semanticSearch(
   query: string,
   topK = 10,
-  minSimilarity = 0.5,
+  minSimilarity?: number,
 ): Promise<Array<{ id: number; content: string; category: string; importance: number; project_scope: string | null; similarity: number }>> {
   if (embeddingsDisabled()) return [];
   const db = getDb();
@@ -178,6 +187,7 @@ export async function semanticSearch(
   const result = await provider.embed({ texts: [scrubForProvider(query)] });
   const queryVector = result.vectors[0];
   if (!queryVector) return [];
+  const floor = minSimilarity ?? semanticFloor(result.model);
 
   // Load all memories that have embeddings (join with side-table)
   const rows = db
@@ -198,7 +208,7 @@ export async function semanticSearch(
       const similarity = cosineSimilarity(queryVector, memVector);
       return { id: row.id, content: row.content, category: row.category, importance: row.importance, project_scope: row.project_scope, similarity };
     })
-    .filter((r) => r.similarity >= minSimilarity)
+    .filter((r) => r.similarity >= floor)
     .sort((a, b) => b.similarity - a.similarity)
     .slice(0, topK);
 

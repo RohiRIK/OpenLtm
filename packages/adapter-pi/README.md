@@ -47,7 +47,7 @@ A memory learned in Pi is available to another OpenLTM adapter using the same da
 Recall works out of the box with SQLite full-text search. For semantic recall, run a local [llama.cpp](https://github.com/ggerganov/llama.cpp) embedding server; OpenLTM uses it by default when it is reachable, and no API key is needed:
 
 ```bash
-llama-server -m bge-m3.gguf --embeddings --pooling mean --port 8080
+llama-server -m bge-m3.gguf --embeddings --pooling cls --port 8080
 ```
 
 Defaults are `LTM_LLAMA_CPP_URL=http://127.0.0.1:8080` and `LTM_EMBED_MODEL=bge-m3`; export either before starting Pi to change it. If the server is not running, recall stays on full-text search and memory text is not sent anywhere. Use the same model as the other adapters that share the database, since vectors from different models are not comparable.

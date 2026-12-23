@@ -49,5 +49,6 @@ afterEach(() => {
 it("embeds through LTM_LLAMA_CPP_URL once, whatever the vector size", async () => {
   expect(await embedMissingMemories()).toBe(2);
   expect(await embedMissingMemories()).toBe(0);
-  expect(embedCalls).toBe(2);
+  // The second run only checks that the server still returns the stored vectors.
+  expect(embedCalls).toBe(3);
 });
