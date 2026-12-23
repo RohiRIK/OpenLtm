@@ -6,9 +6,11 @@
  */
 import type { Database } from "bun:sqlite";
 import type { EmbeddingProvider } from "./providers/embeddingProvider.js";
+import { llamaCppDim } from "./providers/llamacpp.js";
 import { setEmbedding, listMemoryIdsNeedingEmbedding } from "./dao/embeddings.js";
 import { scrubForProvider, isEgressScrubFailed } from "./secretsScrubber.js";
 import { notPrivateSql } from "./privacy.js";
+import { semanticFloor } from "./recall/semanticFloor.js";
 
 export interface LlmConfig {
   provider: string;
@@ -118,7 +120,13 @@ export async function backfill(db: Database): Promise<void> {
     return;
   }
 
-  const ids = listMemoryIdsNeedingEmbedding(db, provider.model, provider.dim, 1000);
+  if (provider.name === "llamacpp") {
+    const { retireChangedVectors } = await import("./changedVectors.js");
+    await retireChangedVectors(db, provider.model, (text) => provider.generate(text));
+  }
+
+  const ids = listMemoryIdsNeedingEmbedding(
+    db, provider.model, provider.name === "llamacpp" ? llamaCppDim(provider.model) : provider.dim, 1000);
   process.stderr.write(`[embeddings] Back-filling ${ids.length} memories (model=${provider.model} dim=${provider.dim})...\n`);
 
   const BATCH = 20;
@@ -156,9 +164,9 @@ export type SimilarMemory = { id: number; content: string; similarity: number };
 /**
  * Memories whose embedding is closest to `text`. With `opts.project`, only that
  * project's memories and globals are candidates, so other projects cannot fill
- * the top N.
+ * the top N. `minSimilarity` defaults to the model's own floor.
  */
-export async function getSimilarMemories(text: string, topN = 5, threshold = 0.5, opts: { project?: string } = {}): Promise<SimilarMemory[]> {
+export async function getSimilarMemories(text: string, topN = 5, minSimilarity?: number, opts: { project?: string } = {}): Promise<SimilarMemory[]> {
   const vec = await embedText(text);
   if (!vec) return [];
   const provider = await getEmbeddingProvider();
@@ -167,6 +175,7 @@ export async function getSimilarMemories(text: string, topN = 5, threshold = 0.5
   const db = getDb();
   const model = provider.model;
   const dim = vec.length;
+  const threshold = minSimilarity ?? semanticFloor(model);
 
   const scopeSql = opts.project ? " AND (m.project_scope IS NULL OR m.project_scope = ?)" : "";
   const scopeParams = opts.project ? [opts.project] : [];

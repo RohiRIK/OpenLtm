@@ -1,6 +1,6 @@
 {
   "name": "@rohirik/openclaw-ltm",
-  "version": "2.27.0",
+  "version": "2.27.1",
   "description": "OpenLTM — long-term memory for OpenClaw agents, sharing one local SQLite database with the Claude Code, OpenCode, and Pi plugins",
   "type": "module",
   "license": "MIT",
@@ -44,7 +44,7 @@
   },
   "dependencies": {
     "@rohirik/openltm-core": "workspace:*",
-    "typebox": "^1.3.34"
+    "typebox": "^1.4.10"
   },
   "peerDependencies": {
     "openclaw": ">=2026.9.6"

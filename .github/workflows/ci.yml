@@ -17,7 +17,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest]
+        # macOS runs only on main: PRs waited in GitHub's queue for a Mac, and
+        # release-button.yml requires this check on the commit it releases.
+        os: ${{ fromJSON(github.ref == 'refs/heads/main' && '["ubuntu-24.04", "macos-latest"]' || '["ubuntu-24.04"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

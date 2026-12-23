@@ -6,7 +6,7 @@
   <img src="assets/logo-light.svg" alt="OpenLTM" width="420">
 </picture>
 
-**Long-term memory for AI coding agents. Your memories live in one local SQLite database.**
+**One memory for all your coding agents. Claude Code, OpenCode, Pi, OpenClaw and Hermes can share what you teach them, in one file on your machine.**
 
 [![npm](https://img.shields.io/npm/v/@rohirik/openltm-core?style=flat-square&logo=npm&label=npm&color=7C3AED)](https://www.npmjs.com/package/@rohirik/openltm-core) [![CI](https://img.shields.io/github/actions/workflow/status/RohiRIK/OpenLtm/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/RohiRIK/OpenLtm/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/github/license/RohiRIK/OpenLtm?style=flat-square&color=4F46E5)](LICENSE)
 
@@ -26,6 +26,18 @@ claude plugin install openltm@OpenLtm
 ```
 
 Restart Claude Code. The hooks wire themselves and the database is created on first run.
+
+## Claude Code already has memory. Why this?
+
+Often you don't need it. If you use only Claude Code and a project has up to about a hundred things to remember, its [built-in memory](https://code.claude.com/docs/en/memory) is simpler and works well.
+
+OpenLTM is for when you outgrow that:
+
+- **More than one agent.** They can all read and write the same memory. Hermes keeps its own file until you [connect it](docs/10-hermes-plugin.md#sharing-one-memory-with-claude-code-2171).
+- **A long memory.** Built-in memory loads the first 200 lines or 25 KB of its index. OpenLTM starts with about 2 KB and brings in what matches each prompt.
+- **More control.** Review what gets saved, search it, see its history, restore a backup.
+
+Its weak spot: the default search matches words, so a question in very different words can miss. [Side-by-side comparison, with measurements](docs/19-built-in-memory.md).
 
 ## Supported agents
 

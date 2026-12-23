@@ -1,13 +1,22 @@
 # Changelog
 
+## [2.27.1] — 2026-12-23
+
+### Fixed
+- **Search by meaning finds more with bge-m3.** `recall` ignored matches under a similarity of 0.5, and right answers asked in other words often score a little lower with this model. Its limit is now 0.4. Other models keep 0.5. Fixed for collection records and in Hermes too.
+- **The setup guide started bge-m3 in the wrong mode.** It said `--pooling mean`; the model needs `--pooling cls`. If you followed it, restart `llama-server` with `--pooling cls` ([how](docs/15-local-embeddings.md#already-running-with---pooling-mean)).
+- **Stored vectors follow the server.** When `llama-server` starts returning different vectors under the same model name, the janitor now notices and rebuilds the stored ones. Until now it kept comparing old vectors with new ones.
+
 ## [2.27.0] — 2026-12-22
 
 ### Added
 - **Daily backups.** The janitor copies the database once a day, checks the copy, and keeps the newest 5. Until now a backup was made only by a version upgrade, a repair or a collection change. `LTM_BACKUP_RETENTION` changes the number (its default was 1); `0` turns the daily ones off.
 - **`ltm backup`** lists, makes and restores backups. `ltm backup restore latest` picks the newest healthy one, refuses while an agent has the database open, and keeps the replaced database. `/openltm:admin backup` covers it in Claude Code.
+- A [comparison with Claude Code's built-in memory](docs/19-built-in-memory.md) and the benchmark behind it, `bun run bench:builtin`.
 
 ### Fixed
 - **Two agents saving the same fact at the same moment.** One of them got `UNIQUE constraint failed`. The existing memory is now reinforced. Fixed in Hermes too.
+- **Local embedding servers on another port.** The janitor ignored `LTM_LLAMA_CPP_URL` and always tried port 8080, so older memories silently got no vectors. With a model other than bge-m3 it also computed every vector again on each run.
 - **A damaged database is reported.** `ltm doctor` crashed on one and SessionStart said nothing. Both now say what is wrong and give the restore command.
 - When two agents share a database and one has an older OpenLTM, the older one now says to update it instead of "no matching migration file". The message appears from this version on.
 

@@ -102,7 +102,7 @@ Open pull requests against `dev`. `main` only receives reviewed `dev` → `main`
 2. Make the change with tests; keep the diff focused.
 3. `bun run test && bun run typecheck && bun run verify-version`.
 4. Open a PR describing **what** changed and **why**. Link the issue.
-5. CI runs typecheck, tests, and a security scan. CI must be green before merge; maintainers review.
+5. CI runs typecheck, tests, and a security scan on Linux. CI must be green before merge; maintainers review. The macOS tests run after a merge to `main`, and a release needs them green.
 
 ---
 

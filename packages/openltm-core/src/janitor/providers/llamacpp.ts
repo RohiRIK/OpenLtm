@@ -16,11 +16,13 @@ import {
 
 function baseUrl(): string {
   return llamaCppBaseUrl({
-    baseUrl: getSetting(SETTING_KEYS.LLAMACPP_BASE_URL) || getDefault(SETTING_KEYS.LLAMACPP_BASE_URL),
+    baseUrl: process.env["LTM_LLAMA_CPP_URL"]
+      || getSetting(SETTING_KEYS.LLAMACPP_BASE_URL) || getDefault(SETTING_KEYS.LLAMACPP_BASE_URL),
   });
 }
 
-function model(): string {
+/** The model name stamped on janitor vectors: LTM_EMBED_MODEL > setting > default. */
+export function getEmbedModel(): string {
   return llamaCppModel({
     model: process.env["LTM_EMBED_MODEL"]
       || getSetting(SETTING_KEYS.LLAMACPP_EMBED_MODEL)
@@ -47,7 +49,7 @@ export const llamacppEmbedding: EmbeddingProvider = {
 
   async embed(input: EmbedInput): Promise<EmbedResult> {
     const url = baseUrl();
-    const embedModel = model();
+    const embedModel = getEmbedModel();
     if (!await probeLlamaCpp(url)) {
       return { vectors: [], model: embedModel, dimensions: LLAMACPP_DEFAULT_DIM, totalTokens: 0 };
     }
@@ -78,6 +80,6 @@ export const llamacppEmbedding: EmbeddingProvider = {
     const ok = await probeLlamaCpp(url);
     return ok
       ? { ok: true }
-      : { ok: false, error: `llama-server not reachable at ${url}. Start it with: llama-server -m bge-m3.gguf --embeddings --pooling mean --port 8080` };
+      : { ok: false, error: `llama-server not reachable at ${url}. Start it with: llama-server -m bge-m3.gguf --embeddings --pooling cls --port 8080` };
   },
 };
