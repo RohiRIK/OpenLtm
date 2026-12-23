@@ -1,10 +1,10 @@
+# Dependency updates, every Thursday on dev.
+# Minor and patch updates arrive together, in one PR per ecosystem.
+# Major updates of bun packages wait 30 days after their release, then get
+# their own PR. Dependabot has one schedule per folder, so it cannot check
+# majors on a separate monthly day.
 version: 2
 updates:
-  - package-ecosystem: github-actions
-    target-branch: dev
-    directory: /
-    schedule:
-      interval: weekly
   - package-ecosystem: bun
     target-branch: dev
     directories:
@@ -12,8 +12,62 @@ updates:
       - "/graph-app"
     schedule:
       interval: weekly
+      day: thursday
+      time: "09:00"
+      timezone: UTC
+    cooldown:
+      default-days: 3
+      semver-major-days: 30
+    # Above the default of 5, so waiting majors don't block the weekly PR.
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "chore(deps)"
+    ignore:
+      # The dashboard is not ready for TypeScript 7. Remove this once it is.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+    # A package joins the first group it matches.
+    groups:
+      bun-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      # Packages that only work on the same major version.
+      react-major:
+        patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
+        update-types: ["major"]
+      tailwind-major:
+        patterns: ["tailwindcss", "@tailwindcss/*"]
+        update-types: ["major"]
+      # Every other major: one PR per package, covering both folders.
+      other-major:
+        patterns: ["*"]
+        update-types: ["major"]
+        group-by: dependency-name
+
+  # Dependabot cannot hold back majors for GitHub Actions or Docker.
+  # They get their own PR in the weekly run.
+  - package-ecosystem: github-actions
+    target-branch: dev
+    directory: /
+    schedule:
+      interval: weekly
+      day: thursday
+      time: "09:00"
+      timezone: UTC
+    commit-message:
+      prefix: "ci"
+    groups:
+      actions-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
   - package-ecosystem: docker
     target-branch: dev
     directory: /
     schedule:
       interval: weekly
+      day: thursday
+      time: "09:00"
+      timezone: UTC
+    commit-message:
+      prefix: "chore(docker)"
