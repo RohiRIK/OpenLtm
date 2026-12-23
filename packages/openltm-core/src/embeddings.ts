@@ -6,6 +6,7 @@
  */
 import type { Database } from "bun:sqlite";
 import type { EmbeddingProvider } from "./providers/embeddingProvider.js";
+import { llamaCppDim } from "./providers/llamacpp.js";
 import { setEmbedding, listMemoryIdsNeedingEmbedding } from "./dao/embeddings.js";
 import { scrubForProvider, isEgressScrubFailed } from "./secretsScrubber.js";
 import { notPrivateSql } from "./privacy.js";
@@ -118,7 +119,8 @@ export async function backfill(db: Database): Promise<void> {
     return;
   }
 
-  const ids = listMemoryIdsNeedingEmbedding(db, provider.model, provider.dim, 1000);
+  const ids = listMemoryIdsNeedingEmbedding(
+    db, provider.model, provider.name === "llamacpp" ? llamaCppDim(provider.model) : provider.dim, 1000);
   process.stderr.write(`[embeddings] Back-filling ${ids.length} memories (model=${provider.model} dim=${provider.dim})...\n`);
 
   const BATCH = 20;

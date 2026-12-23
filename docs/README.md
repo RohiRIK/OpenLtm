@@ -23,6 +23,7 @@ Read top to bottom for a guided path, or jump to what you need.
 | 16 | [Collections](16-collections.md) | Structured types the agent defines (hosts, releases, endpoints) and the records in them |
 | 17 | [Security and privacy](17-security.md) | What stays local, what can leave the machine, secret scrubbing, PII masking, native-code loading |
 | 18 | [Hive mode](18-hive-mode.md) | Opt-in shared memory between agents, with per-agent read/write grants (closed by default) |
+| 19 | [OpenLTM and built-in memory](19-built-in-memory.md) | When Claude Code's own memory is enough, when it isn't, and what we measured |
 | — | [Reference](reference.md) | The full feature list, Claude Code commands, terminal walkthrough and supported-agent table moved out of the README |
 
 **Top-level docs** live at the repository root: [README](../README.md) · [Changelog](../CHANGELOG.md) · [Contributing](../CONTRIBUTING.md).
