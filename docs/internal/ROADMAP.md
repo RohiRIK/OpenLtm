@@ -12,7 +12,15 @@
 
 ## 1. Executive Summary
 
-**Where we are (v2.16.x):** Phases 0–4 have shipped, and the plugin has outgrown "a Claude Code plugin":
+**Direction:** one memory for all coding agents. Three things come first:
+
+1. **Ship what's built.** Get finished work released and working on every host.
+2. **Improve recall.** The right memory should come up, also when the question uses other words.
+3. **Listen to users.** Their feedback decides what comes next.
+
+**Frozen for now:** [sync and team bundles](#phase-6--sync--bundles-v21x-non-breaking-on-contract), [replay](#phase-7--time-travel--diffing-v22x-non-breaking), and the [versioned memory contract](#phase-5--cross-plugin-contract-v200-semver-major). Their plans stay below for reference, and nobody is working on them.
+
+**Where we are (v2.27.1, December 2026):** Phases 0–4 and the 2.17 hardening release have shipped, and the plugin has outgrown "a Claude Code plugin":
 
 - **Foundation (Phase 0):** a versioned migration runner with a fail-closed DDL gate, propose-only session evaluation, and the `/openltm:onboard` wizard.
 - **Observability (Phase 1):** structured JSONL hook events feeding `/openltm:health`, and DAO-backed slim recall rows (embeddings split out of the hot path).
@@ -20,21 +28,7 @@
 - **Recall (Phase 3):** pluggable embedding providers (local llama.cpp by default since 2.16; Gemini, OpenAI, and Ollama opt-in), sqlite-vec KNN, auto-categorisation, and a recall explainer.
 - **Janitor (Phase 4):** materialised `decay_score`, a leader-elected janitor, and an archive table for evicted memories.
 
-Beyond the original plan: code-anchored memories with stale flagging and `revalidate` (2.10), recall v2 ranking and one shared session prefill (2.13), and **one engine for five hosts**. `@rohirik/openltm-core` runs the MCP server (`mcp-serve`) and a headless CLI, and adapters ship for Claude Code, OpenCode, Pi, OpenClaw (ClawHub), and Hermes. All npm and ClawHub releases publish tokenless through OIDC.
-
-**Honest gaps going into 2.17:**
-- The graph server listens beyond loopback and returns provider secrets unmasked.
-- The Stop hook does session-end work on every turn.
-- Memories reach the model only at session start, never per prompt.
-- Stale flagging needs the opt-in git hook.
-- The MCP surface cannot write project context or review proposals.
-- Recall falls back from FTS to semantic search instead of fusing the two.
-- Seven overlapping skills compete for triggers.
-- Project identity differs per adapter, and plugin state lives under `~/.claude/projects`.
-
-**Where we want to be:** A magnificent LTM that is invisible when it should be, surgical when invoked, trustable for teams and enterprise, and pluggable for embeddings, sync, bundles, and cross-plugin contracts.
-
-**The plan:** Phases 0–4 (non-breaking foundation) are done. The [2.17 hardening release](#217--hardening--recall-everywhere-in-progress) closes the gaps above. Phase 5 is half done: the shared core and its adapters exist, but the versioned capability-discovery contract does not. Phases 6–7 (sync, bundles, time travel) remain planned.
+Beyond the original plan: code-anchored memories with stale flagging and `revalidate` (2.10), recall v2 ranking and one shared session prefill (2.13), and **one engine for five hosts**. `@rohirik/openltm-core` runs the MCP server (`mcp-serve`) and a headless CLI, and adapters ship for Claude Code, OpenCode, Pi, OpenClaw (ClawHub), and Hermes. All npm and ClawHub releases publish tokenless through OIDC. The [2.17 release](#217--hardening--recall-everywhere-shipped) closed the gaps the 2.16 audit found, and [2.18–2.27](#218227--after-the-hardening-release-shipped) built on it.
 
 ---
 
@@ -74,7 +68,7 @@ The four source docs catalogue overlapping concerns from different angles. This 
 
 ## 3. The 8-Phase Roadmap
 
-Each phase aligns with `ARCHITECTURE.md §9`. Versions are guidance; ship cadence is per-phase, not per-feature.
+Each phase aligns with `ARCHITECTURE.md §9`. The versions in the phase titles are the original plan, not the release that shipped the work. Status lines were checked against the code and `CHANGELOG.md` at v2.27.1. "Shipped" means the work is in a release; it does not mean every exit criterion was measured.
 
 ### Phase 0 — Foundation Hardening (v1.5.x, non-breaking)
 
@@ -99,7 +93,7 @@ Each phase aligns with `ARCHITECTURE.md §9`. Versions are guidance; ship cadenc
 
 ### Phase 1 — DAO + Observability (v1.6.x, non-breaking)
 
-> **Status: shipped.** `ltm.jsonl` structured events, `/openltm:health` activity + janitor sections, DAO layer with slim recall rows.
+> **Status: shipped.** `ltm.jsonl` structured events, `/openltm:health` activity + janitor sections, DAO layer with slim recall rows. One exception to W8: the prompt recall hook (2.17) and the plugin doctor still run their own SQL.
 
 **Goal:** Make the system inspectable. Decouple hooks from raw SQL.
 
@@ -135,7 +129,7 @@ Each phase aligns with `ARCHITECTURE.md §9`. Versions are guidance; ship cadenc
 
 ### Phase 3 — Embedding Provider Abstraction (v1.8.x, non-breaking)
 
-> **Status: shipped.** Provider interface (llama.cpp default since 2.16; Gemini / OpenAI / Ollama opt-in), `memory_embeddings` split, sqlite-vec KNN (2.9), auto-categoriser, recall explainer.
+> **Status: shipped.** Provider interface (llama.cpp default since 2.16; Gemini / OpenAI / Ollama opt-in), `memory_embeddings` split, sqlite-vec KNN (2.9), auto-categoriser, recall explainer. Full-text and semantic results are fused since 2.17.
 
 **Goal:** FTS5 stays. Embeddings become pluggable, not bundled.
 
@@ -170,7 +164,9 @@ Each phase aligns with `ARCHITECTURE.md §9`. Versions are guidance; ship cadenc
 
 ---
 
-### 2.17 — Hardening & recall everywhere (in progress)
+### 2.17 — Hardening & recall everywhere (shipped)
+
+> **Status: shipped in 2.17.0.** Every item below is in the code. The graph server binds loopback by default; `LTM_SERVER_HOST` can override that, with a warning.
 
 **Goal:** Close the gaps the 2.16 audit found. Make memory safe to expose, present on every prompt, and cheap to curate, with one project identity across hosts.
 
@@ -194,9 +190,24 @@ Each phase aligns with `ARCHITECTURE.md §9`. Versions are guidance; ship cadenc
 
 ---
 
+### 2.18–2.27 — After the hardening release (shipped)
+
+This work was not in the original phases. `CHANGELOG.md` has the details.
+
+| Area | What shipped |
+|---|---|
+| Trust | Recalled memory is framed as evidence, not instructions (2.18). New memories record where their claim came from (2.21). Promoted memories wait for approval (2.26). |
+| Recall | Word stemming (2.19), query intent and event time (2.23), and a lower similarity limit for bge-m3 so questions in other words find more (2.27.1). |
+| Every host | OpenCode V2 (2.20). Memory curation tools in OpenCode, OpenClaw, and Pi (2.21). Read-only Antigravity CLI plugin (2.24.23). |
+| Structured data | Agent-defined collections and records (2.23). |
+| Moving and sharing | `ltm export` / `ltm import` capsules (2.23). Opt-in hive mode for agents that share one local file (2.24). |
+| Safety | `ltm doctor` integrity checks (2.23), owner-only database files (2.26), daily backups and `ltm backup restore` (2.27). |
+
+---
+
 ### Phase 5 — Cross-Plugin Contract (v2.0.0, semver-major)
 
-> **Status: partial.** The shared engine (`@rohirik/openltm-core` with `mcp-serve` and a headless CLI) and the OpenCode, Pi, OpenClaw, and Hermes adapters have shipped. The versioned contract with capability discovery, and the `MIGRATION.md` for it, are still open.
+> **Status: partly shipped, the rest is frozen.** The shared engine (`@rohirik/openltm-core` with `mcp-serve` and a headless CLI) and the OpenCode, Pi, OpenClaw, and Hermes adapters have shipped. The versioned memory contract with capability discovery, and the `MIGRATION.md` for it, are not built and are frozen for now.
 
 **Goal:** LTM becomes a contract. Other plugins read/write memories through a versioned interface.
 
@@ -214,7 +225,11 @@ Each phase aligns with `ARCHITECTURE.md §9`. Versions are guidance; ship cadenc
 
 ### Phase 6 — Sync + Bundles (v2.1.x, non-breaking on contract)
 
-> **Status: planned.** The graph-app v2 redesign (2.4–2.7) has landed. Conflict detection exists only as opt-in `autoRelate`, which can link a new memory as `contradicts`; the conflict tables and conflict modal are still open. Sync and bundles have not started.
+> **Status: sync and team bundles are frozen.** Neither has started. Capsules and hive mode are not replacements: a capsule is a file you move by hand and is not signed, and a hive is one local file.
+>
+> Shipped from this phase: the graph-app v2 redesign (2.4–2.7) and conflict review. The janitor stages contradictions, SessionStart lists them, and `ltm conflict` resolves them (2.17, 2.22). `autoRelate`, on by default, can also link a new memory as `contradicts`.
+>
+> Not started: the conflict modal, negative memories as their own type (G-D), and the pre-commit hook (G-H).
 
 **Goal:** Multi-device. Team-shareable.
 
@@ -238,7 +253,7 @@ Each phase aligns with `ARCHITECTURE.md §9`. Versions are guidance; ship cadenc
 
 ### Phase 7 — Time-Travel + Diffing (v2.2.x, non-breaking)
 
-> **Status: planned.** `memory_archive` (Phase 4) is the first building block for replay.
+> **Status: replay is frozen.** Neither replay nor memory diffing has started. A smaller piece shipped in 2.23: `recall` takes `as_of` and returns what was known at that moment. It does not rebuild a session's full memory state.
 
 **Goal:** Memory becomes history. You can replay it, diff it, audit it.
 
