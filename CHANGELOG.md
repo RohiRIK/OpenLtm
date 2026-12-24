@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.27.2] — 2026-12-24
+
+### Docs
+- The [roadmap](docs/internal/ROADMAP.md) shows what has shipped up to 2.27.1, the current direction, and what is frozen for now: sync, team bundles, replay and the versioned memory contract.
+
 ## [2.27.1] — 2026-12-23
 
 ### Fixed
