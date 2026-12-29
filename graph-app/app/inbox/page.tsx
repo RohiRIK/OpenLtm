@@ -2,181 +2,108 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Inbox, Check, X } from "lucide-react";
-import { api } from "@/lib/api";
-import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { KindDot, Note, Page, Rows } from "@/components/Page";
+import { PanelButton } from "@/components/inspector/shared";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Empty,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-  EmptyDescription,
-  EmptyContent,
-} from "@/components/ui/empty";
+import { api } from "@/lib/api";
+import { capitalize } from "@/lib/relationWords";
+import { ago, parseTime } from "@/lib/time";
 import type { PendingMemory } from "@/lib/types";
+import { count, shortName } from "@/lib/words";
 
-function shortName(name: string): string {
-  return name.split("/").pop() || name;
-}
+const SAME_MEANING = 0.95;
 
-export default function PendingPage() {
-  const [pending, setPending] = useState<PendingMemory[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState<number | null>(null);
+/** A possible duplicate waits here as an entry of its own. Accepting it merges the two memories it names. */
+const isDuplicate = (m: PendingMemory): boolean => m.source?.startsWith("dedup:") ?? false;
 
-  const loadPending = useCallback(async () => {
-    setLoading(true);
-    try {
-      setPending(await api.pending());
-    } finally {
-      setLoading(false);
-    }
+export default function InboxPage() {
+  const [pending, setPending] = useState<PendingMemory[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try { setPending(await api.pending()); }
+    catch { setError("The memory server did not answer. Reload the page to try again."); }
   }, []);
+  useEffect(() => { void load(); }, [load]);
 
-  useEffect(() => {
-    void loadPending();
-  }, [loadPending]);
-
-  async function handleApprove(id: number) {
-    setBusy(id);
-    try {
-      await api.approveMemory(id);
-      setPending((prev) => prev.filter((m) => m.id !== id));
-    } finally {
-      setBusy(null);
-    }
+  /** Always reloads, so the list is right even when only part of the work succeeded. */
+  async function run(action: () => Promise<unknown>, failure: string): Promise<void> {
+    setBusy(true);
+    setError(null);
+    try { await action(); }
+    catch { setError(failure); }
+    await load();
+    setBusy(false);
   }
 
-  async function handleReject(id: number) {
-    setBusy(id);
-    try {
-      await api.deleteMemory(id);
-      setPending((prev) => prev.filter((m) => m.id !== id));
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function handleApproveAll() {
-    setBusy(-1);
-    try {
-      await Promise.all(pending.map((m) => api.approveMemory(m.id)));
-      setPending([]);
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  const dedupCandidates = pending.filter((m) => m.source?.startsWith("dedup:"));
-
-  async function handleMergeAll() {
-    setBusy(-2);
-    try {
-      await api.mergeAll(0.95);
-      await loadPending();
-    } finally {
-      setBusy(null);
-    }
-  }
+  const memories = pending?.filter((m) => !isDuplicate(m)) ?? [];
+  const duplicates = pending?.filter(isDuplicate) ?? [];
 
   return (
-    <div className="h-full overflow-y-auto p-6 space-y-5">
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <div>
-          <h1 className="text-lg font-semibold">Inbox</h1>
-          <p className="text-sm text-[var(--text-muted)]">
-            Memories Claude wants to keep — approve the good ones, reject noise.
+    <Page
+      title="Inbox"
+      summary="Memories your agents suggest. They are used only after you keep them."
+      actions={
+        <div className="flex gap-2">
+          {duplicates.length > 0 && (
+            <Button
+              variant="secondary" size="sm" disabled={busy}
+              title="Merges only pairs that are at least 95% alike"
+              onClick={() => void run(() => api.mergeAll(SAME_MEANING), "Could not merge the duplicates.")}
+            >
+              Merge clear duplicates
+            </Button>
+          )}
+          {memories.length > 1 && (
+            <Button size="sm" disabled={busy} onClick={() => void run(() => Promise.all(memories.map((m) => api.approveMemory(m.id))), "Some memories could not be kept.")}>
+              Keep all {memories.length}
+            </Button>
+          )}
+        </div>
+      }
+    >
+      {error && <Note alert>{error}</Note>}
+      {!pending && !error && <Note>Loading…</Note>}
+      {pending?.length === 0 && (
+        <div className="py-16 text-center">
+          <p className="font-medium">Nothing to review</p>
+          <p className="mt-1 text-sm text-[var(--text-muted)]">
+            New suggestions appear after a <Link href="/settings/health" className="text-[var(--accent)] hover:underline">cleanup</Link>.
           </p>
         </div>
-        <div className="flex gap-2">
-          {dedupCandidates.length > 0 && (
-            <Button variant="outline" size="sm" onClick={() => void handleMergeAll()} disabled={busy !== null}>
-              Merge duplicates (≥95%)
-            </Button>
-          )}
-          {pending.length > 1 && (
-            <Button size="sm" onClick={() => void handleApproveAll()} disabled={busy !== null}>
-              Approve all
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {loading ? (
-        <div className="space-y-2">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <Skeleton key={i} className="h-24 w-full" />
-          ))}
-        </div>
-      ) : pending.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <Inbox />
-            </EmptyMedia>
-            <EmptyTitle>Inbox zero</EmptyTitle>
-            <EmptyDescription>
-              No pending memories. Run the janitor to auto-promote decisions and gotchas.
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Button asChild variant="outline" size="sm">
-              <Link href="/settings">Go to Settings</Link>
-            </Button>
-          </EmptyContent>
-        </Empty>
-      ) : (
-        <div className="space-y-2">
-          {pending.map((mem) => (
-            <div key={mem.id} className="rounded-xl border border-white/10 bg-white/5 backdrop-blur-md p-4 flex items-start justify-between gap-4 transition-colors hover:bg-white/10">
-              <div className="flex-1 min-w-0 space-y-2">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <Badge variant="secondary" className="font-normal bg-white/10 text-white border-white/10">
-                    {mem.category}
-                  </Badge>
-                  <span className="text-xs text-muted-foreground">imp {mem.importance}</span>
-                  {mem.project_scope && (
-                    <span className="text-xs text-muted-foreground">
-                      {shortName(mem.project_scope)}
-                    </span>
-                  )}
-                  {mem.source && (
-                    <span className="text-xs text-muted-foreground italic">via {mem.source}</span>
-                  )}
-                </div>
-                <p className="text-sm leading-relaxed text-foreground">{mem.content}</p>
-                <p className="text-xs text-muted-foreground">
-                  {new Date(mem.created_at).toLocaleString()}
+      )}
+      {pending && pending.length > 0 && (
+        <Rows>
+          {[...memories, ...duplicates].map((m) => (
+            <li key={m.id} className="flex flex-wrap items-start gap-x-6 gap-y-3 px-4 py-4">
+              <div className="min-w-60 flex-1">
+                <p className="whitespace-pre-wrap leading-relaxed [overflow-wrap:anywhere]">{m.content}</p>
+                <p className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-[var(--text-muted)]">
+                  <KindDot kind={m.category} />
+                  <span title={parseTime(m.created_at).toLocaleString()}>
+                    {[
+                      ...(isDuplicate(m)
+                        ? ["Possible duplicate"]
+                        : [capitalize(m.category), m.project_scope ? shortName(m.project_scope) : "Every project"]),
+                      `suggested ${ago(m.created_at)}`,
+                    ].join(" · ")}
+                  </span>
                 </p>
               </div>
-              <div className="flex gap-2 shrink-0">
-                <Button
-                  size="icon"
-                  className="w-8 h-8 rounded-full bg-primary/20 text-primary hover:bg-primary/40 border border-primary/20"
-                  onClick={() => void handleApprove(mem.id)}
-                  disabled={busy !== null}
-                  title="Approve — promote to active memory"
-                >
-                  <Check className="w-4 h-4" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="w-8 h-8 rounded-full text-muted-foreground hover:text-red-400 hover:bg-red-400/20"
-                  onClick={() => void handleReject(mem.id)}
-                  disabled={busy !== null}
-                  title="Reject — delete and reset context item"
-                >
-                  <X className="w-4 h-4" />
-                </Button>
+              <div className="flex gap-2">
+                <PanelButton disabled={busy} onClick={() => void run(() => api.approveMemory(m.id), isDuplicate(m) ? "Could not merge these memories." : "Could not keep this memory.")}>
+                  {isDuplicate(m) ? "Merge" : "Keep"}
+                </PanelButton>
+                <PanelButton disabled={busy} onClick={() => void run(() => api.deleteMemory(m.id), "Could not remove this suggestion.")}>
+                  {isDuplicate(m) ? "Keep both" : "Discard"}
+                </PanelButton>
               </div>
-            </div>
+            </li>
           ))}
-        </div>
+        </Rows>
       )}
-    </div>
+      {pending && pending.length > 0 && <Note>{count(pending.length, "suggestion")} waiting.</Note>}
+    </Page>
   );
 }

@@ -1,11 +1,6 @@
 "use client";
 
-/**
- * The 56px-wide vertical sub-nav for the project layer. Six items, icon-only
- * with a tooltip. Selected item gets a 2px left bar in --accent-lime — the
- * first rationed use of the acid-lime accent per docs/FRONTEND-REDESIGN-2026-06.md
- * §13. Mercury blue is NOT used here; that's reserved for the Settings page.
- */
+/** The pages of one project, as a row of tabs above its content. */
 
 import Link from "next/link";
 import { usePathname, useParams } from "next/navigation";
@@ -15,8 +10,8 @@ import {
   History,
   Share2,
   HeartPulse,
-  Settings as SettingsIcon,
 } from "lucide-react";
+import ProjectSwitcher from "@/components/shell/ProjectSwitcher";
 import { cn } from "@/lib/utils";
 
 interface SubNavItem {
@@ -58,12 +53,6 @@ const ITEMS: SubNavItem[] = [
     icon: HeartPulse,
     match: (p) => /^\/projects\/[^/]+\/health/.test(p),
   },
-  {
-    href: (n) => `/projects/${encodeURIComponent(n)}/settings`,
-    label: "Project Settings",
-    icon: SettingsIcon,
-    match: (p) => /^\/projects\/[^/]+\/settings/.test(p),
-  },
 ];
 
 export default function ProjectSubNav() {
@@ -71,38 +60,32 @@ export default function ProjectSubNav() {
   const params = useParams<{ name: string }>();
   const projectName = params?.name ? decodeURIComponent(params.name) : "";
 
+  if (!projectName) return null;
+
   return (
-    <nav
-      aria-label="Project sub-navigation"
-      className="w-14 shrink-0 h-full border-r border-[var(--border)] bg-[var(--bg-secondary)] flex flex-col items-center py-3 gap-1"
-    >
-      {ITEMS.map(({ href, label, icon: Icon, match }) => {
-        const active = match(pathname);
-        return (
-          <Link
-            key={label}
-            href={href(projectName)}
-            aria-label={label}
-            title={label}
-            aria-current={active ? "page" : undefined}
-            className={cn(
-              "group relative w-10 h-10 flex items-center justify-center rounded-md transition-colors",
-              active
-                ? "text-[var(--text-primary)] bg-[var(--bg-tertiary)]"
-                : "text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)]/60",
-            )}
-          >
-            {/* Acid-lime 2px left bar — rationed use #1 per spec §13. */}
-            {active && (
-              <span
-                aria-hidden
-                className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-r-sm bg-[var(--accent-lime)]"
-              />
-            )}
-            <Icon className="w-4 h-4" />
-          </Link>
-        );
-      })}
-    </nav>
+    <div className="flex shrink-0 items-center gap-3 border-b border-[var(--border)] px-4 py-2">
+      <ProjectSwitcher current={projectName} />
+      <nav aria-label="Project pages" className="flex min-w-0 gap-1 overflow-x-auto">
+        {ITEMS.map(({ href, label, icon: Icon, match }) => {
+          const active = match(pathname);
+          return (
+            <Link
+              key={label}
+              href={href(projectName)}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "flex h-8 shrink-0 items-center gap-2 rounded-lg px-3 text-sm transition-colors",
+                active
+                  ? "bg-[var(--bg-tertiary)] text-[var(--text-primary)]"
+                  : "text-[var(--text-muted)] hover:text-[var(--text-primary)]",
+              )}
+            >
+              <Icon className="h-4 w-4" />
+              {label}
+            </Link>
+          );
+        })}
+      </nav>
+    </div>
   );
 }

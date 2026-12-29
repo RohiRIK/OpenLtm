@@ -24,7 +24,7 @@ interface Props {
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <div className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+    <div className="text-sm text-muted-foreground">
       {children}
     </div>
   );
@@ -35,7 +35,11 @@ export default function FilterRail({
   activeProject, hiddenProjects, onSelectProject, onToggleHide,
   tags, activeTags, onToggleTag, onClearTags,
 }: Props) {
-  const projects = useMemo(() => nodes.filter((n) => "is_project" in n), [nodes]);
+  // Memories can belong to a project that was never registered, so read both.
+  const projects = useMemo(
+    () => [...new Set(nodes.flatMap((n) => ("is_project" in n ? n.label : n.project_scope) ?? []))].sort(),
+    [nodes],
+  );
 
   const memoryCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -52,7 +56,7 @@ export default function FilterRail({
       {/* Importance */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <SectionLabel>Min importance</SectionLabel>
+          <SectionLabel>Lowest importance</SectionLabel>
           <Badge variant="secondary" className="tabular-nums">{importanceMin}</Badge>
         </div>
         <Slider
@@ -62,8 +66,8 @@ export default function FilterRail({
           max={5}
           step={1}
         />
-        <p className="text-[11px] text-muted-foreground">
-          Hide memories rated below this. Higher = only the most reinforced.
+        <p className="text-xs text-muted-foreground">
+          Memories rated lower are hidden.
         </p>
       </div>
 
@@ -83,26 +87,26 @@ export default function FilterRail({
             All projects
           </button>
           {projects.map((p) => {
-            const hidden = hiddenProjects.has(p.label);
-            const count = memoryCounts[p.label] ?? 0;
-            const active = activeProject === p.label && !hidden;
+            const hidden = hiddenProjects.has(p);
+            const count = memoryCounts[p] ?? 0;
+            const active = activeProject === p && !hidden;
             return (
               <div
-                key={p.id}
+                key={p}
                 className={cn(
                   "group flex items-center gap-1 rounded hover:bg-accent transition-colors",
                   hidden ? "opacity-40" : count === 0 ? "opacity-60" : "",
                 )}
               >
                 <button
-                  onClick={() => !hidden && onSelectProject(active ? null : p.label)}
-                  title={p.label}
+                  onClick={() => !hidden && onSelectProject(active ? null : p)}
+                  title={p}
                   className={cn(
                     "flex-1 min-w-0 text-left text-sm px-2 py-1.5 truncate",
                     active ? "text-primary font-medium" : "text-muted-foreground",
                   )}
                 >
-                  {p.label.split("/").pop() || p.label}
+                  {p.split("/").pop() || p}
                 </button>
                 {count > 0 && (
                   <span className="text-[10px] text-muted-foreground/70 font-mono tabular-nums shrink-0">
@@ -112,7 +116,7 @@ export default function FilterRail({
                 <Button
                   variant="ghost"
                   size="icon"
-                  onClick={() => onToggleHide(p.label)}
+                  onClick={() => onToggleHide(p)}
                   title={hidden ? "Show project" : "Hide project"}
                   className="h-6 w-6 shrink-0 opacity-30 group-hover:opacity-100 transition-opacity"
                 >
@@ -124,10 +128,10 @@ export default function FilterRail({
         </div>
       </div>
 
-      <Separator />
+      {tags.length > 0 && <Separator />}
 
       {/* Tags */}
-      <div className="space-y-2">
+      {tags.length > 0 && <div className="space-y-2">
         <div className="flex items-center justify-between">
           <SectionLabel>Tags</SectionLabel>
           {activeTags.size > 0 && (
@@ -152,7 +156,7 @@ export default function FilterRail({
             );
           })}
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

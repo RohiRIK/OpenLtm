@@ -10,7 +10,6 @@ import type {
   FtsResult,
   GraphData,
   HealthData,
-  HealthHistory,
   JanitorRunResult,
   JanitorStatus,
   MemoryDetail,
@@ -119,13 +118,7 @@ export const api = {
   runJanitor: (): Promise<JanitorRunResult> => post("/janitor/run"),
 
   // Collections (agent-defined structured types)
-  collections: async (): Promise<CollectionSummary[]> => {
-    try {
-      return await get<CollectionSummary[]>("/collections");
-    } catch {
-      return [];
-    }
-  },
+  collections: (): Promise<CollectionSummary[]> => get("/collections"),
   collectionRecords: (id: number, text?: string): Promise<CollectionRecords> =>
     get(`/collections/${id}/records${text ? `?text=${encodeURIComponent(text)}` : ""}`),
   setCollectionArchived: (id: number, archived: boolean): Promise<{ ok: boolean }> =>
@@ -170,10 +163,6 @@ export const api = {
 
   // Phase 4: Project Health Score
   projectHealth: (): Promise<ProjectHealthScore[]> => get("/health/projects"),
-
-  // Phase 6: Per-project score history (30d sparkline)
-  healthHistory: (project: string): Promise<HealthHistory> =>
-    get(`/health/history?project=${encodeURIComponent(project)}`),
 
   // Phase 5: Superseded memories
   supersededMemories: (): Promise<SupersededMemory[]> => get("/health/superseded"),

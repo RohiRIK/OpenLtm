@@ -1,138 +1,111 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Loader2, Sparkles, ArchiveRestore } from "lucide-react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { KindDot, Note, Panel, Rows, Section } from "@/components/Page";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
-import type { JanitorRunResult, JanitorStatus } from "@/lib/types";
-import { RecoverDrawer } from "@/components/settings/RecoverDrawer";
+import { ago, parseTime } from "@/lib/time";
+import type { JanitorRunResult, JanitorStatus, SupersededMemory } from "@/lib/types";
+import { count, shortName } from "@/lib/words";
 
-function formatKeeperResult(r: JanitorRunResult): string {
-  return (
-    `Done in ${r.durationMs}ms: ${r.embed.embedded} embedded, ` +
-    `${r.decay.decayed} decayed (${r.decay.deprecated} deprecated), ` +
-    `${r.promote.promoted} promoted, ${r.dedup.candidatesFound} dedup candidates` +
-    (r.errors.length > 0 ? ` | Errors: ${r.errors.join("; ")}` : "")
-  );
+const POLL_MS = 2000;
+
+function describe(r: JanitorRunResult): string {
+  const done = [
+    r.embed.embedded > 0 && `prepared ${count(r.embed.embedded, "memory", "memories")} for search`,
+    r.decay.deprecated > 0 && `retired ${count(r.decay.deprecated, "unused memory", "unused memories")}`,
+    r.promote.promoted > 0 && `added ${count(r.promote.promoted, "suggestion")} to your Inbox`,
+    r.dedup.candidatesFound > 0 && `found ${count(r.dedup.candidatesFound, "possible duplicate")}`,
+  ].filter(Boolean);
+  return done.length > 0 ? `Done: ${done.join(", ")}.` : "Done. Nothing needed cleaning up.";
 }
 
-export default function HealthSection() {
+export default function CleanupSettings() {
   const [status, setStatus] = useState<JanitorStatus | null>(null);
   const [running, setRunning] = useState(false);
-  const [result, setResult] = useState<string | null>(null);
-  const [recoverOpen, setRecoverOpen] = useState(false);
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [finished, setFinished] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
     api.janitorStatus()
-      .then((s) => alive && setStatus(s))
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
+      .then((s) => { if (alive) { setStatus(s); setRunning(s.running); } })
+      .catch(() => { if (alive) setError("The memory server did not answer. Reload the page to try again."); });
+    return () => { alive = false; };
   }, []);
 
-  function stopPolling() {
-    if (pollRef.current) {
-      clearInterval(pollRef.current);
-      pollRef.current = null;
-    }
-    if (timeoutRef.current) {
-      clearTimeout(timeoutRef.current);
-      timeoutRef.current = null;
-    }
-  }
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => {
+      api.janitorStatus().then((s) => {
+        if (s.running) return;
+        setStatus(s);
+        setRunning(false);
+        setFinished(true);
+      }).catch(() => { /* Asks again on the next tick. */ });
+    }, POLL_MS);
+    return () => clearInterval(timer);
+  }, [running]);
 
-  async function runJanitor() {
-    setRunning(true);
-    setResult(null);
+  async function start(): Promise<void> {
+    setError(null);
+    setFinished(false);
     try {
       await api.runJanitor();
-    } catch (e) {
-      setResult(`Error: ${String(e)}`);
-      setRunning(false);
-      return;
+      setRunning(true);
+    } catch {
+      setError("Could not start. Another cleanup may be running already.");
     }
-    pollRef.current = setInterval(async () => {
-      try {
-        const s = await api.janitorStatus();
-        if (!s.running) {
-          stopPolling();
-          setRunning(false);
-          setStatus(s);
-          if (s.lastResult) setResult(formatKeeperResult(s.lastResult));
-        }
-      } catch {
-        // ignore transient poll errors
-      }
-    }, 2000);
-    timeoutRef.current = setTimeout(() => {
-      stopPolling();
-      setRunning(false);
-      setResult("Timed out waiting for Memory Keeper to complete.");
-    }, 60_000);
   }
 
+  const result = finished ? status?.lastResult : null;
   return (
-    <div className="space-y-6">
-      <section className="rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] p-6">
-        <div className="flex items-center justify-between gap-4 flex-wrap">
-          <div>
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">Memory Keeper</h2>
-            <p className="text-xs text-[var(--text-muted)] mt-0.5">
-              Decay unused memories, promote high-confidence ones, dedup, and embed new content.
-            </p>
-            {status?.lastRun && (
-              <p className="text-[10px] text-[var(--text-muted)] mt-2">
-                Last run: {new Date(status.lastRun).toLocaleString()}
-              </p>
-            )}
-          </div>
-          {running ? (
-            <span role="status" className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
-              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-              Running…
-            </span>
-          ) : (
-            <Button
-              size="sm"
-              onClick={() => void runJanitor()}
-              className="bg-[var(--accent-blue)] text-[var(--accent-blue-foreground)] hover:opacity-90"
-            >
-              <Sparkles className="w-3.5 h-3.5 mr-1" />
-              Run Janitor
-            </Button>
-          )}
-        </div>
-        {result && (
-          <div className="mt-4 text-xs px-3 py-2 rounded-lg bg-black/40 border border-[var(--border)] text-[var(--text-muted)] font-mono">
-            {result}
-          </div>
-        )}
-      </section>
-
-      <section className="rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] p-6 flex items-center justify-between gap-4 flex-wrap">
-        <div>
-          <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
-            <ArchiveRestore className="w-4 h-4" /> Recover
-          </h2>
-          <p className="text-xs text-[var(--text-muted)] mt-0.5">
-            Restore memories soft-deleted in the last 30 days.
+    <div className="space-y-8">
+      <Section title="Clean up now" note="Retires unused memories, suggests new ones for your Inbox and looks for duplicates.">
+        <Panel className="flex flex-wrap items-center gap-4 p-5">
+          <p role="status" className="min-w-0 flex-1 text-sm">
+            {running ? "Cleaning up. You can leave this page."
+              : result ? describe(result)
+              : status?.lastRun ? <span title={parseTime(status.lastRun).toLocaleString()}>Last cleanup: {ago(status.lastRun)}</span>
+              : "No cleanup since this app started."}
           </p>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setRecoverOpen(true)}
-          className="border-[var(--accent-blue)] text-[var(--accent-blue)] hover:bg-[var(--accent-blue)] hover:text-[var(--accent-blue-foreground)]"
-        >
-          <ArchiveRestore className="w-3.5 h-3.5 mr-1" /> Open
-        </Button>
-      </section>
-
-      <RecoverDrawer open={recoverOpen} onClose={() => setRecoverOpen(false)} />
+          <Button size="sm" disabled={running} onClick={() => void start()}>{running ? "Cleaning up…" : "Clean up"}</Button>
+        </Panel>
+        {error && <div className="mt-3"><Note alert>{error}</Note></div>}
+        {result && result.errors.length > 0 && (
+          <div className="mt-3"><Note alert>Some steps failed: {result.errors.join("; ")}</Note></div>
+        )}
+        <p className="mt-3 text-sm text-[var(--text-muted)]">
+          Set a timer in <Link href="/settings" className="text-[var(--accent)] hover:underline">General</Link>.
+        </p>
+      </Section>
+      <Replaced />
     </div>
+  );
+}
+
+/** Old versions stay in the database, but agents no longer use them. */
+function Replaced() {
+  const [memories, setMemories] = useState<SupersededMemory[]>([]);
+  useEffect(() => {
+    let alive = true;
+    api.supersededMemories().then((m) => { if (alive) setMemories(m); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
+  if (memories.length === 0) return null;
+  return (
+    <Section title="Replaced memories" note="A newer memory took their place, so agents no longer use them." aside={memories.length}>
+      <Rows>
+        {memories.map((m) => (
+          <li key={m.id} className="flex items-start gap-3 px-4 py-3 text-sm">
+            <KindDot kind={m.category} className="mt-1.5" />
+            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{m.content}</span>
+            <span className="shrink-0 text-[var(--text-muted)]">{m.project_scope ? shortName(m.project_scope) : "Every project"}</span>
+          </li>
+        ))}
+      </Rows>
+    </Section>
   );
 }

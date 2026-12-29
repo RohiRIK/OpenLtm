@@ -1,7 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Check, X } from "lucide-react";
+import { fieldClass, Note, Panel, Section } from "@/components/Page";
+import { Button } from "@/components/ui/button";
 import type { SettingsModels } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 interface Props {
   settings: Record<string, string>;
@@ -15,8 +18,6 @@ type KeyState = "idle" | "verifying" | "valid" | "invalid";
 interface ProviderMeta {
   id: string;
   label: string;
-  supportsEmbed: boolean;
-  supportsLLM: boolean;
   apiKeyLabel: string;
   apiKeyKey: string | null;
   baseUrlKey?: string;
@@ -25,176 +26,134 @@ interface ProviderMeta {
 }
 
 const PROVIDERS: ProviderMeta[] = [
-  { id: "gemini", label: "Google Gemini", supportsEmbed: true, supportsLLM: true, apiKeyLabel: "Gemini API Key", apiKeyKey: "ltm.gemini.apiKey", embedModelKey: "ltm.gemini.embedModel", llmModelKey: "ltm.gemini.llmModel" },
-  { id: "openai", label: "OpenAI", supportsEmbed: true, supportsLLM: true, apiKeyLabel: "OpenAI API Key", apiKeyKey: "ltm.openai.apiKey", embedModelKey: "ltm.openai.embedModel", llmModelKey: "ltm.openai.llmModel" },
-  { id: "anthropic", label: "Anthropic", supportsEmbed: false, supportsLLM: true, apiKeyLabel: "Anthropic API Key", apiKeyKey: "ltm.anthropic.apiKey", llmModelKey: "ltm.anthropic.llmModel" },
-  { id: "cohere", label: "Cohere", supportsEmbed: true, supportsLLM: true, apiKeyLabel: "Cohere API Key", apiKeyKey: "ltm.cohere.apiKey", embedModelKey: "ltm.cohere.embedModel", llmModelKey: "ltm.cohere.llmModel" },
-  { id: "openrouter", label: "OpenRouter", supportsEmbed: true, supportsLLM: true, apiKeyLabel: "OpenRouter API Key", apiKeyKey: "ltm.openrouter.apiKey", embedModelKey: "ltm.openrouter.embedModel", llmModelKey: "ltm.openrouter.llmModel" },
-  { id: "ollama", label: "Ollama (Local)", supportsEmbed: true, supportsLLM: true, apiKeyLabel: "Base URL", apiKeyKey: null, baseUrlKey: "ltm.ollama.baseUrl", embedModelKey: "ltm.ollama.embedModel", llmModelKey: "ltm.ollama.llmModel" },
-  { id: "llamacpp", label: "llama.cpp (Local)", supportsEmbed: true, supportsLLM: false, apiKeyLabel: "Server URL", apiKeyKey: null, baseUrlKey: "ltm.llamacpp.baseUrl", embedModelKey: "ltm.llamacpp.embedModel" },
+  { id: "gemini", label: "Google Gemini", apiKeyLabel: "Gemini key", apiKeyKey: "ltm.gemini.apiKey", embedModelKey: "ltm.gemini.embedModel", llmModelKey: "ltm.gemini.llmModel" },
+  { id: "openai", label: "OpenAI", apiKeyLabel: "OpenAI key", apiKeyKey: "ltm.openai.apiKey", embedModelKey: "ltm.openai.embedModel", llmModelKey: "ltm.openai.llmModel" },
+  { id: "anthropic", label: "Anthropic", apiKeyLabel: "Anthropic key", apiKeyKey: "ltm.anthropic.apiKey", llmModelKey: "ltm.anthropic.llmModel" },
+  { id: "cohere", label: "Cohere", apiKeyLabel: "Cohere key", apiKeyKey: "ltm.cohere.apiKey", embedModelKey: "ltm.cohere.embedModel", llmModelKey: "ltm.cohere.llmModel" },
+  { id: "openrouter", label: "OpenRouter", apiKeyLabel: "OpenRouter key", apiKeyKey: "ltm.openrouter.apiKey", embedModelKey: "ltm.openrouter.embedModel", llmModelKey: "ltm.openrouter.llmModel" },
+  { id: "ollama", label: "Ollama (on this computer)", apiKeyLabel: "Address", apiKeyKey: null, baseUrlKey: "ltm.ollama.baseUrl", embedModelKey: "ltm.ollama.embedModel", llmModelKey: "ltm.ollama.llmModel" },
+  { id: "llamacpp", label: "llama.cpp (on this computer)", apiKeyLabel: "Address", apiKeyKey: null, baseUrlKey: "ltm.llamacpp.baseUrl", embedModelKey: "ltm.llamacpp.embedModel" },
 ];
 
+const providerName = (id: string): string => PROVIDERS.find((p) => p.id === id)?.label ?? id;
+
 function VerifyStatus({ state }: { state: KeyState }) {
-  if (state === "verifying")
-    return (
-      <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Loader2 className="w-3.5 h-3.5 animate-spin" /> Verifying…
-      </span>
-    );
-  if (state === "valid")
-    return (
-      <span className="flex items-center gap-1.5 text-xs text-[var(--text-primary)]">
-        <Check className="w-3.5 h-3.5 text-[var(--accent)]" /> Connected
-      </span>
-    );
-  if (state === "invalid")
-    return (
-      <span className="flex items-center gap-1.5 text-xs text-red-400">
-        <X className="w-3.5 h-3.5" /> Invalid key
-      </span>
-    );
-  return null;
+  if (state === "idle") return null;
+  const [Icon, text] = {
+    verifying: [Loader2, "Checking…"] as const,
+    valid: [Check, "Connected"] as const,
+    invalid: [X, "This key does not work"] as const,
+  }[state];
+  return (
+    <span role="status" className={cn("flex items-center gap-1.5 text-sm", state === "invalid" ? "text-destructive" : "text-[var(--text-muted)]")}>
+      <Icon aria-hidden className={cn("h-4 w-4", state === "verifying" && "animate-spin", state === "valid" && "text-[var(--accent)]")} />
+      {text}
+    </span>
+  );
 }
 
-function ModelSelect({
-  value,
-  options,
-  disabled,
-  onChange,
-}: {
+function Field({ label, note, children }: { label: string; note?: string; children: React.ReactNode }) {
+  return (
+    <label className="block">
+      <span className="mb-1.5 block text-sm">{label}</span>
+      {children}
+      {note && <span className="mt-1.5 block text-xs text-[var(--text-muted)]">{note}</span>}
+    </label>
+  );
+}
+
+function Select({ value, options, disabled, placeholder, name = (v) => v, onChange }: {
   value: string;
   options: string[];
-  disabled: boolean;
-  onChange: (v: string) => void;
+  disabled?: boolean;
+  placeholder: string;
+  name?: (value: string) => string;
+  onChange: (value: string) => void;
 }) {
   return (
-    <select
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      disabled={disabled}
-      className="w-full bg-transparent border-b border-[var(--text-primary)] rounded-[0px] px-3 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none transition-colors disabled:opacity-50 appearance-none custom-select"
-    >
-      <option value="" disabled>{disabled ? "Verify API key to load models" : "Select a model"}</option>
-      {options.map((m) => (
-        <option key={m} value={m}>{m}</option>
-      ))}
+    <select value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} className={fieldClass}>
+      <option value="" disabled>{placeholder}</option>
+      {/* A saved value that the list lacks still has to show. */}
+      {value && !options.includes(value) && <option value={value}>{name(value)}</option>}
+      {options.map((o) => <option key={o} value={o}>{name(o)}</option>)}
     </select>
   );
 }
 
-function ProviderCard({
-  meta,
-  draft,
-  models,
-  keyState,
-  roleLabels,
-  onChange,
-  onVerify,
-}: {
+function ProviderCard({ meta, draft, models, keyState, embeds, writes, onChange, onVerify }: {
   meta: ProviderMeta;
   draft: Record<string, string>;
   models: SettingsModels;
   keyState: KeyState;
-  roleLabels: string[];
+  /** Whether this provider is chosen for search, and for reading and writing. */
+  embeds: boolean;
+  writes: boolean;
   onChange: (key: string, value: string) => void;
   onVerify: () => void;
 }) {
-  const isOllama = meta.id === "ollama" || meta.id === "llamacpp";
-  const verified = keyState === "valid" || isOllama;
-  const keyFieldKey = isOllama ? meta.baseUrlKey! : meta.apiKeyKey!;
-  const keyValue = draft[keyFieldKey] ?? "";
-  const embedModels = models.embedModels?.[meta.id] ?? [];
-  const llmModels = models.llmModels?.[meta.id] ?? [];
-  const showEmbed = roleLabels.includes("Embed");
-  const showLlm = roleLabels.includes("LLM");
+  const isLocal = meta.apiKeyKey === null;
+  const ready = isLocal || keyState === "valid";
+  const keyField = meta.apiKeyKey ?? meta.baseUrlKey!;
+  const keyValue = draft[keyField] ?? "";
+  const placeholder = ready ? "Choose a model" : "Add a working key first";
 
   return (
-    <div className="border border-dashed border-[var(--border)] rounded-[12px] bg-transparent p-6 space-y-5">
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-2">
-          <span className="text-base font-semibold text-[var(--text-primary)]">{meta.label}</span>
-          {roleLabels.map((r) => (
-            <span key={r} className="inline-block px-2 py-0.5 text-[10px] uppercase tracking-widest font-semibold rounded-[0px] border border-[var(--border)] bg-transparent text-[var(--text-primary)]">
-              {r}
-            </span>
-          ))}
-        </div>
-        {!isOllama && <VerifyStatus state={keyState} />}
+    <Panel className="space-y-4 p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-medium">{meta.label}</h3>
+        {!isLocal && <VerifyStatus state={keyState} />}
       </div>
-
-      <div className="space-y-1.5">
-        <label className="text-sm font-medium text-[var(--text-primary)]">{meta.apiKeyLabel}</label>
+      <Field label={meta.apiKeyLabel}>
         <input
-          type={isOllama ? "text" : "password"}
+          type={isLocal ? "text" : "password"}
+          autoComplete="off"
           value={keyValue}
-          onChange={(e) => onChange(keyFieldKey, e.target.value)}
+          onChange={(e) => onChange(keyField, e.target.value)}
           // Stored keys arrive masked ("••••abcd"); select it so typing replaces it.
           // The server ignores masked values on save, so an unchanged mask keeps the stored key.
-          onFocus={(e) => {
-            if (keyValue.includes("•")) e.currentTarget.select();
-          }}
-          onBlur={() => {
-            if (!isOllama && keyValue.length > 0 && keyState === "idle") onVerify();
-          }}
-          onPaste={() => {
-            if (!isOllama) setTimeout(onVerify, 50);
-          }}
-          placeholder={meta.id === "llamacpp" ? "http://127.0.0.1:8080" : isOllama ? "http://localhost:11434" : "Paste key to verify…"}
-          className="w-full font-mono bg-transparent border-b border-[var(--text-primary)] rounded-[0px] px-3 py-2 text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none transition-colors"
+          onFocus={(e) => { if (keyValue.includes("•")) e.currentTarget.select(); }}
+          onBlur={() => { if (!isLocal && keyValue && keyState === "idle") onVerify(); }}
+          onPaste={() => { if (!isLocal) setTimeout(onVerify, 50); }}
+          placeholder={meta.id === "llamacpp" ? "http://127.0.0.1:8080" : isLocal ? "http://localhost:11434" : "Paste your key"}
+          className={fieldClass}
         />
-        {keyState === "idle" && !isOllama && keyValue.length > 0 && (
-          <button
-            type="button"
-            onClick={onVerify}
-            className="text-xs text-[var(--accent)] hover:text-[var(--text-primary)] transition-colors mt-1 inline-block border-b border-[var(--accent)] hover:border-[var(--text-primary)]"
-          >
-            Verify connection →
-          </button>
-        )}
-      </div>
-
-      {showEmbed && meta.embedModelKey && (
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium text-[var(--text-primary)]">Embedding Model</label>
-          <ModelSelect
+      </Field>
+      {embeds && meta.embedModelKey && (
+        <Field label="Search model">
+          <Select
             value={draft[meta.embedModelKey] ?? ""}
-            options={embedModels}
-            disabled={!verified || embedModels.length === 0}
+            options={models.embedModels?.[meta.id] ?? []}
+            disabled={!ready}
+            placeholder={placeholder}
             onChange={(v) => onChange(meta.embedModelKey!, v)}
           />
-        </div>
+        </Field>
       )}
-
-      {showLlm && meta.llmModelKey && (
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium text-[var(--text-primary)]">LLM Model</label>
-          <ModelSelect
+      {writes && meta.llmModelKey && (
+        <Field label="Language model">
+          <Select
             value={draft[meta.llmModelKey] ?? ""}
-            options={llmModels}
-            disabled={!verified || llmModels.length === 0}
+            options={models.llmModels?.[meta.id] ?? []}
+            disabled={!ready}
+            placeholder={placeholder}
             onChange={(v) => onChange(meta.llmModelKey!, v)}
           />
-        </div>
+        </Field>
       )}
-    </div>
+    </Panel>
   );
 }
 
-const DECAY_FIELDS = [
-  { key: "ltm.decay.graceDays", label: "Grace Period (days)", placeholder: "30" },
-  { key: "ltm.decay.rate", label: "Decay Rate per Day", placeholder: "0.02" },
-  { key: "ltm.decay.minConfidence", label: "Min Confidence (deprecation threshold)", placeholder: "0.2" },
-];
-
-const KEEPER_FIELDS = [
-  { key: "ltm.promote.minImportance", label: "Promote Min Importance", placeholder: "3" },
-  { key: "ltm.promote.autoAcceptDays", label: "Accept Unreviewed After (days, 0 = never)", placeholder: "0" },
-  { key: "ltm.janitor.intervalMinutes", label: "Auto-run Interval (minutes, 0 = disabled)", placeholder: "0" },
+const CLEANUP_FIELDS = [
+  { key: "ltm.janitor.intervalMinutes", label: "Clean up every (minutes)", note: "0 turns the timer off. A change applies the next time this app starts.", placeholder: "0" },
+  { key: "ltm.promote.minImportance", label: "Suggest from importance", note: "Notes below this importance, from 1 to 5, are not suggested in the Inbox.", placeholder: "3" },
+  { key: "ltm.promote.autoAcceptDays", label: "Keep suggestions without review after (days)", note: "0 means every suggestion waits for you.", placeholder: "0" },
 ];
 
 export default function SettingsForm({ settings, models, onSave, saving }: Props) {
   const [draft, setDraft] = useState<Record<string, string>>({ ...settings });
   const [dirty, setDirty] = useState(false);
+  const [result, setResult] = useState<"saved" | "failed" | null>(null);
   const [keyStates, setKeyStates] = useState<Record<string, KeyState>>({});
   const [liveModels, setLiveModels] = useState<Record<string, { embedModels: string[]; llmModels: string[] }>>({});
   const draftRef = useRef<Record<string, string>>(draft);
@@ -221,6 +180,7 @@ export default function SettingsForm({ settings, models, onSave, saving }: Props
       return next;
     });
     setDirty(true);
+    setResult(null);
   };
 
   const handleKeyChange = (providerId: string, key: string, value: string) => {
@@ -265,131 +225,87 @@ export default function SettingsForm({ settings, models, onSave, saving }: Props
   };
 
   const handleSave = async () => {
-    await onSave(draft);
-    setDirty(false);
+    try {
+      await onSave(draft);
+      setDirty(false);
+      setResult("saved");
+    } catch {
+      setResult("failed");
+    }
   };
 
   const embedProvider = draft["ltm.embed.provider"] ?? "";
   const llmProvider = draft["ltm.llm.provider"] ?? "";
-  const activeProviderIds = new Set([embedProvider, llmProvider]);
-  const activeProviders = PROVIDERS.filter((p) => activeProviderIds.has(p.id));
-
-  const getRoleLabels = (meta: ProviderMeta) => {
-    const labels: string[] = [];
-    if (meta.id === embedProvider) labels.push("Embed");
-    if (meta.id === llmProvider) labels.push("LLM");
-    return labels;
-  };
+  const activeProviders = PROVIDERS.filter((p) => p.id === embedProvider || p.id === llmProvider);
 
   return (
-    <div className="space-y-6">
-      <div className="border border-dashed border-[var(--border)] rounded-[12px] bg-transparent p-6 space-y-5">
-        <h3 className="text-base font-semibold text-[var(--text-primary)]">Provider Selection</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium text-[var(--text-primary)]">Embedding Provider</label>
-            <select
-              value={embedProvider}
-              onChange={(e) => handleChange("ltm.embed.provider", e.target.value)}
-              className="w-full bg-transparent border-b border-[var(--text-primary)] rounded-[0px] px-3 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none transition-colors appearance-none custom-select"
-            >
-              <option value="" disabled>Select provider</option>
-              {models.embeddingProviders.map((p) => (
-                <option key={p} value={p}>{p}</option>
-              ))}
-            </select>
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium text-[var(--text-primary)]">LLM Provider</label>
-            <select
-              value={llmProvider}
-              onChange={(e) => handleChange("ltm.llm.provider", e.target.value)}
-              className="w-full bg-transparent border-b border-[var(--text-primary)] rounded-[0px] px-3 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none transition-colors appearance-none custom-select"
-            >
-              <option value="" disabled>Select provider</option>
-              {models.llmProviders.map((p) => (
-                <option key={p} value={p}>{p}</option>
-              ))}
-            </select>
-          </div>
+    <div className="space-y-8">
+      <Section title="AI models" note="One provider can do both jobs, or you can split them.">
+        <div className="space-y-3">
+          <Panel className="grid gap-4 p-5 sm:grid-cols-2">
+            <Field label="Search by meaning" note="Finds memories that mean the same in other words.">
+              <Select
+                value={embedProvider}
+                options={models.embeddingProviders}
+                placeholder="Choose a provider"
+                name={providerName}
+                onChange={(v) => handleChange("ltm.embed.provider", v)}
+              />
+            </Field>
+            <Field label="Reading and writing" note="Links memories and compares duplicates.">
+              <Select
+                value={llmProvider}
+                options={models.llmProviders}
+                placeholder="Choose a provider"
+                name={providerName}
+                onChange={(v) => handleChange("ltm.llm.provider", v)}
+              />
+            </Field>
+          </Panel>
+          {activeProviders.map((meta) => {
+            const live = liveModels[meta.id];
+            return (
+              <ProviderCard
+                key={meta.id}
+                meta={meta}
+                draft={draft}
+                models={{
+                  ...models,
+                  embedModels: { ...models.embedModels, ...(live?.embedModels.length ? { [meta.id]: live.embedModels } : {}) },
+                  llmModels: { ...models.llmModels, ...(live?.llmModels.length ? { [meta.id]: live.llmModels } : {}) },
+                }}
+                keyState={keyStates[meta.id] ?? "idle"}
+                embeds={meta.id === embedProvider}
+                writes={meta.id === llmProvider}
+                onChange={(key, value) => handleKeyChange(meta.id, key, value)}
+                onVerify={() => void verifyProvider(meta.id)}
+              />
+            );
+          })}
         </div>
-      </div>
+      </Section>
 
-      {activeProviders.map((meta) => {
-        const live = liveModels[meta.id];
-        const mergedModels: SettingsModels = {
-          ...models,
-          embedModels: {
-            ...models.embedModels,
-            ...(live?.embedModels.length ? { [meta.id]: live.embedModels } : {}),
-          },
-          llmModels: {
-            ...models.llmModels,
-            ...(live?.llmModels.length ? { [meta.id]: live.llmModels } : {}),
-          },
-        };
-        return (
-          <ProviderCard
-            key={meta.id}
-            meta={meta}
-            draft={draft}
-            models={mergedModels}
-            keyState={keyStates[meta.id] ?? "idle"}
-            roleLabels={getRoleLabels(meta)}
-            onChange={(key, value) => handleKeyChange(meta.id, key, value)}
-            onVerify={() => verifyProvider(meta.id)}
-          />
-        );
-      })}
-
-      <div className="border border-dashed border-[var(--border)] rounded-[12px] bg-transparent p-6 space-y-5">
-        <h3 className="text-base font-semibold text-[var(--text-primary)]">Memory Decay</h3>
-        <div className="space-y-4">
-          {DECAY_FIELDS.map(({ key, label, placeholder }) => (
-            <div key={key} className="space-y-1.5 flex flex-col">
-              <label className="text-sm font-medium text-[var(--text-primary)]">{label}</label>
+      <Section title="Automatic cleanup" note="Cleanup retires unused memories, suggests new ones and looks for duplicates.">
+        <Panel className="space-y-4 p-5">
+          {CLEANUP_FIELDS.map(({ key, label, note, placeholder }) => (
+            <Field key={key} label={label} note={note}>
               <input
+                inputMode="numeric"
                 value={draft[key] ?? ""}
                 onChange={(e) => handleChange(key, e.target.value)}
                 placeholder={placeholder}
-                className="w-full bg-transparent border-b border-[var(--text-primary)] rounded-[0px] px-3 py-2 text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none transition-colors"
+                className={fieldClass}
               />
-            </div>
+            </Field>
           ))}
-        </div>
-      </div>
+        </Panel>
+      </Section>
 
-      <div className="border border-dashed border-[var(--border)] rounded-[12px] bg-transparent p-6 space-y-5">
-        <h3 className="text-base font-semibold text-[var(--text-primary)]">Auto-Promote &amp; Memory Keeper</h3>
-        <div className="space-y-4">
-          {KEEPER_FIELDS.map(({ key, label, placeholder }) => (
-            <div key={key} className="space-y-1.5 flex flex-col">
-              <label className="text-sm font-medium text-[var(--text-primary)]">{label}</label>
-              <input
-                value={draft[key] ?? ""}
-                onChange={(e) => handleChange(key, e.target.value)}
-                placeholder={placeholder}
-                className="w-full bg-transparent border-b border-[var(--text-primary)] rounded-[0px] px-3 py-2 text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none transition-colors"
-              />
-            </div>
-          ))}
-        </div>
+      {/* Stays in view while there is something to save. */}
+      <div className={cn("flex items-center gap-4", dirty && "sticky bottom-0 bg-[var(--bg-primary)] py-3")}>
+        <Button disabled={!dirty || saving} onClick={() => void handleSave()}>{saving ? "Saving…" : "Save changes"}</Button>
+        {result && <Note alert={result === "failed"}>{result === "failed" ? "Could not save. Try again." : "Saved."}</Note>}
       </div>
-
-      <button
-        onClick={() => void handleSave()}
-        disabled={!dirty || saving}
-        className="w-full py-[14.4px] px-6 rounded-[36px] font-medium text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed
-                   bg-[var(--node-memory)] text-[var(--text-primary)] hover:border-[var(--text-primary)] border border-transparent flex items-center justify-center gap-2"
-      >
-        {saving ? (
-          <>
-            <Loader2 className="w-4 h-4 animate-spin" /> Saving…
-          </>
-        ) : (
-          "Save Configuration"
-        )}
-      </button>
     </div>
   );
 }

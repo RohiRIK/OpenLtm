@@ -94,8 +94,19 @@ export interface Tag {
   memory_count: number;
 }
 
+export interface MemoryRelation {
+  relation_id: number;
+  related_id: number;
+  type: string;
+  direction: string;
+  /** The related memory's title or text. */
+  label: string;
+  category: string;
+  project_scope: string | null;
+}
+
 export interface MemoryDetail extends MemoryNode {
-  relations: Array<{ relation_id: number; related_id: number; type: string; direction: string }>;
+  relations: MemoryRelation[];
 }
 
 export interface SearchResult {
@@ -154,7 +165,8 @@ export interface JanitorRunResult {
   timestamp: string;
   durationMs: number;
   embed: { embedded: number };
-  decay: { decayed: number; deprecated: number; scanned: number };
+  decay: { refreshed: number; deprecated: number };
+  archive: { archived: number };
   promote: { promoted: number; skipped: number; scanned: number };
   dedup: { pairsCompared: number; candidatesFound: number };
   errors: string[];
@@ -332,17 +344,6 @@ export interface ProjectHealthScore {
   staleCount: number;           // memories not accessed in 30+ days
   contextItemCount: number;
   lastActivityAt: string | null;
-}
-
-export interface HealthHistoryPoint {
-  date: string;                 // ISO date (YYYY-MM-DD)
-  score: number;                // 0–100
-}
-
-export interface HealthHistory {
-  project: string;
-  points: HealthHistoryPoint[]; // 30 entries, oldest first
-  current: number;              // current score
 }
 
 // ── Collections (agent-defined structured types) ─────────────────────────────

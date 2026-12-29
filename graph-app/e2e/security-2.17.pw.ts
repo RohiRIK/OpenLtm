@@ -36,10 +36,10 @@ test.describe("2.17 settings masking (UI)", () => {
     await page.goto("/settings");
     await expect(page.locator('input[type="password"]').first()).toHaveValue(/••••/);
     // Edit an unrelated field: the whole draft (masked key included) is PUT back.
-    const graceDays = String(40 + Math.floor(Math.random() * 50));
-    await page.getByText("Grace Period (days)", { exact: true }).locator("xpath=following-sibling::input").fill(graceDays);
-    await page.getByRole("button", { name: /Save Configuration/ }).click();
-    await expect.poll(() => stored("ltm.decay.graceDays")).toBe(graceDays);
+    const minutes = String(400 + Math.floor(Math.random() * 500));
+    await page.getByLabel(/^Clean up every/).fill(minutes);
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect.poll(() => stored("ltm.janitor.intervalMinutes")).toBe(minutes);
     expect(stored("ltm.openai.apiKey")).toBe(KEY);
   });
 });

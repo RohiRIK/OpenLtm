@@ -15,27 +15,27 @@ test.describe("OpenLTM app shell", () => {
     await expect(page.getByText(`${projects.length} total`)).toBeVisible();
   });
 
-  test("2. top nav exposes all primary nav items", async ({ page }) => {
+  test("2. the menu exposes all primary nav items", async ({ page }) => {
     await page.goto("/");
     const nav = page.getByRole("banner").getByRole("navigation");
-    for (const label of ["Projects", "Graph", "Inbox", "Settings"]) {
+    for (const label of ["Map", "Projects", "Collections", "Inbox", "Settings"]) {
       await expect(nav.getByRole("link", { name: label })).toBeVisible();
     }
   });
 
-  test("3. backend status chip renders vec + live badges", async ({ page }) => {
-    await page.goto("/");
-    await expect(page.getByLabel(/Vector search (on|off)/)).toBeVisible({ timeout: 10000 });
-    await expect(page.getByLabel(/Live updates (on|off)/)).toBeVisible();
+  test("3. About shows whether the similarity index and instant updates are on", async ({ page }) => {
+    await page.goto("/settings/about");
+    await expect(page.getByRole("listitem").filter({ hasText: "Similarity index" })).toHaveText(/(On|Off)$/, { timeout: 10000 });
+    await expect(page.getByRole("listitem").filter({ hasText: "Instant updates" })).toHaveText(/(On|Off)$/);
   });
 });
 
 // ── Route navigation (via sidebar) ───────────────────────────────────────────
 
 test.describe("navigation", () => {
-  test("4. graph route renders force-graph canvas", async ({ page }) => {
+  test("4. the menu opens the map", async ({ page }) => {
     await page.goto("/");
-    await page.getByRole("link", { name: "Graph" }).click();
+    await page.getByRole("link", { name: "Map", exact: true }).click();
     // `next dev` compiles /graph on first visit — the same budget as the canvas below.
     await expect(page).toHaveURL(/\/graph$/, { timeout: 15000 });
     await expect(page.locator("canvas")).toBeVisible({ timeout: 15000 });
@@ -49,8 +49,23 @@ test.describe("navigation", () => {
     // Old StatsBar top bar is retired — its inline "context items" / "relations" labels must be gone
     await expect(page.getByText(/\d+\s+context items/)).toHaveCount(0);
     await expect(page.getByText(/\d+\s+relations/)).toHaveCount(0);
-    // The single shadcn toolbar (Filters) is the only graph chrome
+    // Less common filters stay behind one button
     await expect(page.getByRole("button", { name: "Filters", exact: true })).toBeVisible();
+  });
+
+  test("4c. finding a memory opens it with its text, and Escape closes it", async ({ page, request }) => {
+    const graph = (await (await request.get(`${API}/api/graph`)).json()) as { nodes: Array<{ id: number; content: string; is_project?: true; is_context?: true }> };
+    const memory = graph.nodes.find((n) => !n.is_project && !n.is_context);
+    test.skip(!memory, "no memories in this DB");
+    await page.goto("/graph");
+    await expect(page.locator("canvas")).toBeVisible({ timeout: 15000 });
+    await page.getByLabel("Find a memory").fill(memory!.content);
+    await page.getByLabel("Find a memory").press("Enter");
+    const panel = page.getByTestId("sidebar");
+    await expect(panel.getByText(memory!.content)).toBeVisible();
+    await expect(page).toHaveURL(/memory=\d+/);
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
   });
 
   test("5. project page loads for a real project", async ({ page, request }) => {
@@ -115,21 +130,20 @@ test.describe("command palette", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Projects", level: 1 })).toBeVisible();
     await page.keyboard.press("ControlOrMeta+k");
-    const input = page.getByPlaceholder("Search or type a command...");
+    const input = page.getByPlaceholder("Find a memory or a screen");
     await expect(input).toBeVisible({ timeout: 3000 });
-    await page.getByRole("option", { name: "Global Graph" }).click();
+    await page.getByRole("option", { name: "Map", exact: true }).click();
     // `next dev` compiles /graph on first visit (see test 4).
     await expect(page).toHaveURL(/\/graph$/, { timeout: 15000 });
   });
 
-  test("10b. palette keyword search finds a stored memory", async ({ page, request }) => {
+  test("10b. palette finds a stored memory", async ({ page, request }) => {
     const hits = (await (await request.get(`${API}/api/search/all?q=bun`)).json()) as Array<{ content: string }>;
     test.skip(hits.length === 0, "no memory mentions bun in this DB");
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Projects", level: 1 })).toBeVisible();
     await page.keyboard.press("ControlOrMeta+k");
-    await page.getByPlaceholder("Search or type a command...").fill("bun");
-    await page.getByRole("button", { name: "Keyword" }).click();
+    await page.getByPlaceholder("Find a memory or a screen").fill("bun");
     await expect(page.getByRole("option").filter({ hasText: hits[0]!.content.slice(0, 40) }).first()).toBeVisible({ timeout: 5000 });
   });
 
@@ -137,7 +151,7 @@ test.describe("command palette", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Projects", level: 1 })).toBeVisible();
     await page.keyboard.press("ControlOrMeta+k");
-    const input = page.getByPlaceholder("Search or type a command...");
+    const input = page.getByPlaceholder("Find a memory or a screen");
     await expect(input).toBeVisible({ timeout: 3000 });
     await page.keyboard.press("Escape");
     await expect(input).not.toBeVisible({ timeout: 2000 });

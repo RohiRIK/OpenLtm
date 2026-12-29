@@ -1,14 +1,12 @@
 "use client";
-import { Component, forwardRef, useCallback, useEffect, useImperativeHandle, useRef, type MutableRefObject } from "react";
+import { Component, forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import ForceGraph2D from "react-force-graph-2d";
 import type { ForceGraphMethods, NodeObject } from "react-force-graph-2d";
-import { forceCollide, forceX, forceY } from "d3-force";
-import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 
-import { buildClusterForce } from "@/lib/clusterForce";
 import { hullPoints } from "@/lib/convexHull";
-import { nodeColor, NODE_COLORS, nodeRadius } from "@/lib/nodeColors";
+import { layoutMap, linkEnd, type MapGroup, type MapLink, type MapNode } from "@/lib/mapLayout";
+import { nodeColor } from "@/lib/nodeColors";
 import type { Cluster, GraphData, GraphNode } from "@/lib/types";
 
 // ─── Public types ─────────────────────────────────────────────────────────────
@@ -16,94 +14,103 @@ import type { Cluster, GraphData, GraphNode } from "@/lib/types";
 export interface GraphHandle {
   zoomToNode: (id: number) => void;
   fitToScreen: () => void;
-  resetSimulation: () => void;
 }
 
 interface Props {
   data: GraphData;
-  activeProject: string | null;
-  dimmedIds?: Set<number>;
-  highlightedIds?: Set<number>;
+  selectedId?: number | null;
+  /** When set, every memory outside it fades. */
+  matchIds?: Set<number>;
+  /** When set, only links of this type are drawn. */
+  relation?: string | null;
+  /** Draws a soft outline around memories the server grouped by similarity. */
   clusters?: Cluster[];
-  showClusters?: boolean;
+  /** Pixels on the right that a panel covers, so a memory is centered in what stays visible. */
+  coveredRight?: number;
   onNodeClick: (node: GraphNode) => void;
-  onClusterClick?: (clusterId: string) => void;
-  electricEffectsEnabled?: boolean;
+  onBackgroundClick?: () => void;
+  /** A click on a project's name. */
+  onProjectClick?: (name: string) => void;
 }
 
-// ─── Internal types ───────────────────────────────────────────────────────────
+// ─── Drawing constants (screen pixels unless noted) ───────────────────────────
 
-type FGNode = GraphNode & {
-  clusterId?: string;
-  x?: number; y?: number;
-  vx?: number; vy?: number;
-  fx?: number | undefined; fy?: number | undefined;
-};
+const LABEL_SIZE = 12;
+const LABEL_LINE = 15;
+const LABEL_CHARS = 20;
+const LABEL_LINES = 3;
+const MAX_LABELS = 90;
+const FIT_MARGIN = 28;
+const MIN_FIT_ZOOM = 0.02;
+// High enough that one small project still fills the screen.
+const MAX_FIT_ZOOM = 2.4;
+const MAX_FOCUS_ZOOM = 2.6;
+const FADED = 0.13;
+/** Share of the remaining distance covered per frame when a memory fades in or out. */
+const FADE_STEP = 0.18;
+const GLIDE_MS = 600;
+const NO_CLUSTERS: Cluster[] = [];
 
-type GraphColors = {
-  isDark: boolean;
+interface MapColors {
   bg: string;
-  linkStroke: string;
-  labelFill: string;
-  labelFillMuted: string;
-  highlight: string;
-};
+  region: string;
+  text: string;
+  muted: string;
+  accent: string;
+}
+
+interface Box {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-// Cinematic darkroom palette (inspired by monopo saigon): pure-black canvas so
-// the category-colored nodes glow; achromatic chrome everywhere else.
-function buildColors(isDark: boolean): GraphColors {
-  return {
-    isDark,
-    bg: isDark ? "#000000" : "#f7f7f5",
-    linkStroke: isDark ? "#1f1f1f" : "#d8d8d4",
-    labelFill: isDark ? "#f5f5f3" : "#181818",
-    labelFillMuted: isDark ? "#8a8a86" : "#6d6d6d",
-    highlight: isDark ? "#a0e0ab" : "#1f8f4e",
+/** Canvas can't read CSS variables, so resolve them through an element. */
+function readColors(el: HTMLElement): MapColors {
+  const probe = document.createElement("span");
+  el.appendChild(probe);
+  const read = (name: string): string => {
+    probe.style.color = `var(${name})`;
+    return getComputedStyle(probe).color;
   };
+  const colors = {
+    bg: read("--bg-primary"),
+    region: read("--bg-secondary"),
+    text: read("--text-primary"),
+    muted: read("--text-muted"),
+    accent: read("--accent"),
+  };
+  probe.remove();
+  return colors;
 }
 
-function populateTooltip(tip: HTMLDivElement, node: FGNode): void {
-  while (tip.firstChild) tip.removeChild(tip.firstChild);
-  const catColor = NODE_COLORS[node.category] ?? "#9ca3af";
+function wrapLabel(text: string): string[] {
+  const lines: string[] = [];
+  let current = "";
+  for (const word of text.trim().split(/\s+/)) {
+    const next = current ? `${current} ${word}` : word;
+    if (next.length <= LABEL_CHARS) {
+      current = next;
+      continue;
+    }
+    if (current) lines.push(current);
+    current = word.length > LABEL_CHARS ? `${word.slice(0, LABEL_CHARS - 1)}…` : word;
+  }
+  if (current) lines.push(current);
+  if (lines.length <= LABEL_LINES) return lines;
+  const last = lines[LABEL_LINES - 1]!;
+  return [...lines.slice(0, LABEL_LINES - 1), last.endsWith("…") ? last : `${last}…`];
+}
 
-  // Category row with colored dot
-  const catRow = document.createElement("div");
-  catRow.style.cssText = "display:flex;align-items:center;gap:6px;margin-bottom:4px";
-  const dot = document.createElement("span");
-  dot.style.cssText = `display:inline-block;width:6px;height:6px;border-radius:50%;background:${catColor};flex-shrink:0`;
-  catRow.appendChild(dot);
-  const catLabel = document.createElement("span");
-  catLabel.style.cssText = "color:#6c5f51;font-size:10px;text-transform:uppercase;letter-spacing:0.06em";
-  catLabel.textContent = node.category;
-  catRow.appendChild(catLabel);
-  tip.appendChild(catRow);
+function overlaps(a: Box, b: Box): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
 
-  // Bold label
-  const label = document.createElement("div");
-  label.style.cssText = "color:#ffedd7;font-weight:700;font-size:12px;margin-bottom:4px";
-  label.textContent = node.label;
-  tip.appendChild(label);
-
-  // Content preview (120 chars)
-  const preview = document.createElement("div");
-  preview.style.cssText = "color:#6c5f51;font-size:10px;line-height:1.5;margin-bottom:6px";
-  preview.textContent = node.content.length > 120 ? node.content.substring(0, 119) + "…" : node.content;
-  tip.appendChild(preview);
-
-  // Footer row: importance stars + confidence %
-  const footer = document.createElement("div");
-  footer.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px";
-  const stars = document.createElement("span");
-  stars.style.cssText = "color:#dc5000;font-size:10px";
-  stars.textContent = "★".repeat(node.importance) + "☆".repeat(Math.max(0, 5 - node.importance));
-  footer.appendChild(stars);
-  const conf = document.createElement("span");
-  conf.style.cssText = "color:#6c5f51;font-size:10px";
-  conf.textContent = `${Math.round((node.confidence ?? 1) * 100)}%`;
-  footer.appendChild(conf);
-  tip.appendChild(footer);
+function glideMs(): number {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : GLIDE_MS;
 }
 
 // ─── Error boundary ───────────────────────────────────────────────────────────
@@ -122,12 +129,9 @@ class GraphErrorBoundary extends Component<
     if (this.state.error) {
       return (
         <div className="flex flex-col items-center justify-center h-full gap-2 text-sm text-red-400">
-          <span>Graph render error</span>
-          <button
-            className="text-xs text-sky-400 underline"
-            onClick={() => this.setState({ error: null })}
-          >
-            Reload
+          <span>The map could not be drawn.</span>
+          <button className="underline" onClick={() => this.setState({ error: null })}>
+            Try again
           </button>
         </div>
       );
@@ -136,373 +140,331 @@ class GraphErrorBoundary extends Component<
   }
 }
 
-// ─── Core graph component ─────────────────────────────────────────────────────
+// ─── Map ──────────────────────────────────────────────────────────────────────
 
 const Graph = forwardRef<GraphHandle, Props>(function Graph(
-  { data, activeProject, dimmedIds, highlightedIds, clusters, showClusters = true, onNodeClick, onClusterClick, electricEffectsEnabled = true },
+  { data, selectedId = null, matchIds, relation = null, clusters = NO_CLUSTERS, coveredRight = 0, onNodeClick, onBackgroundClick, onProjectClick },
   ref
 ) {
   const { resolvedTheme } = useTheme();
-  const router = useRouter();
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const fgRef = useRef<ForceGraphMethods | undefined>(undefined);
+  const colorsRef = useRef<MapColors | null>(null);
+  const alphaRef = useRef(new Map<number, number>());
+  const labelLinesRef = useRef(new Map<string, string[]>());
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  const [hoveredId, setHoveredId] = useState<number | null>(null);
+  // The canvas only redraws while something moves, so an idle map costs nothing.
+  const [moving, setMoving] = useState(true);
 
-  // Stable refs — updated from props/theme without causing re-renders
-  const fgRef = useRef<ForceGraphMethods<FGNode> | undefined>(undefined);
-  const colorsRef = useRef<GraphColors>(buildColors(true));
-  const dimmedIdsRef = useRef<Set<number> | undefined>(undefined);
-  const highlightedIdsRef = useRef<Set<number> | undefined>(undefined);
-  const activeProjectRef = useRef<string | null>(null);
-  const clustersRef = useRef<Cluster[]>([]);
-  const showClustersRef = useRef(true);
-  const nodesByIdRef = useRef<Map<number, FGNode>>(new Map());
-  const tooltipRef = useRef<HTMLDivElement | null>(null);
-  const mouseRef = useRef({ x: 0, y: 0 });
-  const hoveredRef = useRef<FGNode | null>(null);
-  const hoverNeighborsRef = useRef<Set<number>>(new Set());
-  const nodeAppearTimeRef = useRef<Map<number, number>>(new Map());
-  const onNodeClickRef = useRef(onNodeClick);
-  const onClusterClickRef = useRef(onClusterClick);
-
-  // Keep callback refs fresh without recreating canvas callbacks
-  useEffect(() => { onNodeClickRef.current = onNodeClick; }, [onNodeClick]);
-  useEffect(() => { onClusterClickRef.current = onClusterClick; }, [onClusterClick]);
-  useEffect(() => { colorsRef.current = buildColors(resolvedTheme !== "light"); }, [resolvedTheme]);
-  useEffect(() => { dimmedIdsRef.current = dimmedIds; }, [dimmedIds]);
-  useEffect(() => { highlightedIdsRef.current = highlightedIds; }, [highlightedIds]);
-  useEffect(() => { clustersRef.current = clusters ?? []; }, [clusters]);
-  useEffect(() => { showClustersRef.current = showClusters; }, [showClusters]);
-  useEffect(() => { activeProjectRef.current = activeProject; }, [activeProject]);
-
-  const electricEffectsRef = useRef(electricEffectsEnabled);
-  useEffect(() => { electricEffectsRef.current = electricEffectsEnabled; }, [electricEffectsEnabled]);
-
-  // Rebuild nodeById when data changes
-  useEffect(() => {
-    const map = new Map<number, FGNode>();
-    for (const n of data.nodes) map.set(n.id, n as FGNode);
-    nodesByIdRef.current = map;
-  }, [data]);
-
-  // Attach clusterId to node objects + update cluster force
-  useEffect(() => {
-    const clusterMap = new Map<number, string>();
-    if (showClusters && clusters?.length) {
-      for (const cl of clusters) {
-        for (const nid of cl.node_ids) clusterMap.set(nid, cl.id);
-      }
+  const layout = useMemo(() => layoutMap(data, clusters), [data, clusters]);
+  const nodeById = useMemo(() => new Map(layout.nodes.map((n) => [n.id, n])), [layout]);
+  const neighbors = useMemo(() => {
+    const map = new Map<number, Set<number>>(layout.nodes.map((n) => [n.id, new Set([n.id])]));
+    for (const l of layout.links) {
+      const a = linkEnd(l.source);
+      const b = linkEnd(l.target);
+      map.get(a)?.add(b);
+      map.get(b)?.add(a);
     }
-    for (const n of data.nodes) {
-      (n as FGNode).clusterId = clusterMap.get(n.id);
-    }
-    fgRef.current?.d3Force("cluster", buildClusterForce(clusters ?? [], showClusters));
-  }, [clusters, showClusters, data.nodes]);
+    return map;
+  }, [layout]);
 
-  // Configure D3 forces — Obsidian-style layout
-  // Key insight: forceX/forceY pull EVERY node toward center individually (gravity),
-  // while forceCenter only shifts the centroid. This keeps disconnected subgraphs
-  // from flying apart.
+  const focusId = selectedId !== null && nodeById.has(selectedId) ? selectedId : hoveredId;
+  const focus = focusId === null ? undefined : neighbors.get(focusId);
+
+  // ── Size and theme ─────────────────────────────────────────────────────────
+
   useEffect(() => {
-    const fg = fgRef.current;
-    if (!fg) return;
-
-    // Charge — moderate repulsion so nodes don't overlap but stay close
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const charge = fg.d3Force("charge") as any;
-    charge?.strength(-80).distanceMax(200);  // cap repulsion range so far-away nodes don't push
-
-    // Links — short distances, strong pull to form tight clusters
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const link = fg.d3Force("link") as any;
-    link?.distance((l: { type?: string }) => {
-      if (l.type === "context_of") return 30;
-      if (l.type === "project_scope") return 50;
-      return 40;
-    }).strength((l: { type?: string }) => {
-      if (l.type === "context_of") return 0.3;
-      if (l.type === "project_scope") return 0.5;
-      return 0.6;
+    const el = containerRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry!.contentRect;
+      if (width > 0 && height > 0) setSize({ width: Math.round(width), height: Math.round(height) });
     });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
-    // Collision — just enough to prevent overlap
-    fg.d3Force(
-      "collision",
-      forceCollide<FGNode>().radius(n => nodeRadius(n.importance, "is_project" in n, "is_context" in n) + 2)
-    );
-    fg.d3Force("cluster", buildClusterForce(clusters ?? [], showClusters));
-
-    // Gravity — pull every node toward center (this is what Obsidian uses)
-    // Unlike forceCenter, this applies force to EACH node, keeping islands together
-    const canvas = (fg as unknown as { canvas?: HTMLCanvasElement }).canvas;
-    const w = canvas?.width ?? 800;
-    const h = canvas?.height ?? 600;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    fg.d3Force("gravityX", forceX(w / 2).strength(0.08) as any);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    fg.d3Force("gravityY", forceY(h / 2).strength(0.08) as any);
-    // Remove the old center force if it exists
-    fg.d3Force("center", null);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data]);
-
-  // Mount/unmount tooltip div
   useEffect(() => {
-    const tip = document.createElement("div");
-    tip.style.cssText = [
-      "position:fixed", "visibility:hidden", "pointer-events:none",
-      "z-index:9999", "max-width:280px", "border-radius:12px",
-      "padding:10px 12px", "font-size:11px", "line-height:1.5",
-      "background:#100904", "border:1px solid #40372e",
-      "font-family:var(--font-inter),sans-serif",
-    ].join(";");
-    document.body.appendChild(tip);
-    tooltipRef.current = tip;
-    return () => { tip.remove(); tooltipRef.current = null; };
-  }, []);
+    // next-themes swaps the class on <html> in its own effect, so read after it.
+    const frame = requestAnimationFrame(() => {
+      if (containerRef.current) colorsRef.current = readColors(containerRef.current);
+      setMoving(true);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [resolvedTheme]);
 
-  // ── Imperative handle ──────────────────────────────────────────────────────
-  useImperativeHandle(ref, () => ({
-    zoomToNode(id: number): void {
-      const node = nodesByIdRef.current.get(id);
-      if (node?.x != null && node?.y != null) {
-        fgRef.current?.centerAt(node.x, node.y, 600);
-        fgRef.current?.zoom(1.5, 600);
-      }
-    },
-    fitToScreen(): void {
-      fgRef.current?.zoomToFit(400, 40);
-    },
-    resetSimulation(): void {
-      fgRef.current?.d3ReheatSimulation();
-    },
-  }), []);
+  useEffect(() => {
+    setMoving(true);
+    const timer = setTimeout(() => setMoving(false), 900);
+    return () => clearTimeout(timer);
+  }, [focusId, matchIds, layout, size, resolvedTheme]);
 
-  // ── Canvas callbacks (stable — read from refs) ─────────────────────────────
+  // ── Camera ─────────────────────────────────────────────────────────────────
 
-  const paintNode = useCallback((nodeObj: NodeObject, ctx: CanvasRenderingContext2D, globalScale: number): void => {
-    const node = nodeObj as FGNode;
+  const show = useCallback((box: Box, maxZoom: number, ms: number): void => {
+    const fg = fgRef.current;
+    if (!fg || !size) return;
+    const covered = size.width - coveredRight > 240 ? coveredRight : 0;
+    const width = size.width - covered - FIT_MARGIN * 2;
+    const height = size.height - FIT_MARGIN * 2;
+    const zoom = Math.max(MIN_FIT_ZOOM, Math.min(maxZoom, width / (box.right - box.left), height / (box.bottom - box.top)));
+    fg.zoom(zoom, ms);
+    fg.centerAt((box.left + box.right) / 2 + covered / 2 / zoom, (box.top + box.bottom) / 2, ms);
+  }, [size, coveredRight]);
+
+  const fit = useCallback((ms: number): void => {
+    if (!layout.groups.length) return;
+    show({
+      left: Math.min(...layout.groups.map((g) => g.x - g.r)),
+      right: Math.max(...layout.groups.map((g) => g.x + g.r)),
+      // Room for the project names, which sit above the circles.
+      top: Math.min(...layout.groups.map((g) => g.y - g.r)) - 24,
+      bottom: Math.max(...layout.groups.map((g) => g.y + g.r)),
+    }, MAX_FIT_ZOOM, ms);
+  }, [layout, show]);
+
+  const glideTo = useCallback((id: number): void => {
+    const near = [...(neighbors.get(id) ?? [])].flatMap((n) => nodeById.get(n) ?? []);
+    const node = nodeById.get(id);
+    if (!node) return;
+    // Keep the memory in the middle, with everything it links to in view.
+    const reach = Math.max(70, ...near.map((n) => Math.max(Math.abs(n.x - node.x), Math.abs(n.y - node.y)) + 40));
+    show({ left: node.x - reach, right: node.x + reach, top: node.y - reach, bottom: node.y + reach }, MAX_FOCUS_ZOOM, glideMs());
+  }, [neighbors, nodeById, show]);
+
+  useImperativeHandle(ref, () => ({ zoomToNode: glideTo, fitToScreen: () => fit(glideMs()) }), [glideTo, fit]);
+
+  // Glide when the selection changes, and frame the whole map when the data or the window does.
+  const glideRef = useRef(glideTo);
+  const fitRef = useRef(fit);
+  const openIdRef = useRef(selectedId);
+  useEffect(() => {
+    glideRef.current = glideTo;
+    fitRef.current = fit;
+    openIdRef.current = selectedId;
+  }, [glideTo, fit, selectedId]);
+  useEffect(() => { if (selectedId !== null) glideRef.current(selectedId); }, [selectedId]);
+  useEffect(() => {
+    if (!size) return;
+    // The canvas mounts in this same commit; wait for its first frame.
+    // A memory that stays open keeps its place when the data refreshes.
+    const frame = requestAnimationFrame(() => {
+      fitRef.current(0);
+      if (openIdRef.current !== null) glideRef.current(openIdRef.current);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [layout, size]);
+
+  // ── Drawing ────────────────────────────────────────────────────────────────
+
+  const targetAlpha = (id: number): number => {
+    if (focus && (selectedId !== null || !matchIds)) return focus.has(id) ? 1 : selectedId !== null ? FADED : 0.35;
+    return matchIds && !matchIds.has(id) ? FADED : 1;
+  };
+
+  const drawRegions = (ctx: CanvasRenderingContext2D, scale: number): void => {
     const colors = colorsRef.current;
-    const isProject = "is_project" in node;
-    const isContext = "is_context" in node;
-    const r = nodeRadius(node.importance ?? 1, isProject, isContext);
-    const x = node.x ?? 0;
-    const y = node.y ?? 0;
-    const color = nodeColor(node.category);
-    const isHoverActive = hoverNeighborsRef.current.size > 0;
-    const isHoverNeighbor = isHoverActive && hoverNeighborsRef.current.has(node.id);
-    const dimmed = (dimmedIdsRef.current?.has(node.id) ?? false) || (isHoverActive && !isHoverNeighbor);
-    const highlighted = (highlightedIdsRef.current?.has(node.id) ?? false) || (isHoverActive && node.id === hoveredRef.current?.id);
-    const inActiveProject = !!activeProjectRef.current && (node as GraphNode).project_scope === activeProjectRef.current;
-
+    if (!colors) return;
+    for (const n of layout.nodes) {
+      const target = targetAlpha(n.id);
+      const now = alphaRef.current.get(n.id) ?? 0;
+      alphaRef.current.set(n.id, Math.abs(target - now) < 0.01 ? target : now + (target - now) * FADE_STEP);
+    }
     ctx.save();
-
-    // Fade-in entrance animation (600ms)
-    const appearMap = nodeAppearTimeRef.current;
-    if (!appearMap.has(node.id)) appearMap.set(node.id, Date.now());
-    const fadeAlpha = Math.min(1, (Date.now() - appearMap.get(node.id)!) / 600);
-
-    ctx.globalAlpha = (dimmed ? 0.10 : 1) * fadeAlpha;
-
-    // Premium Glow / Aura based on importance
-    if (electricEffectsRef.current) {
-      if (isProject || highlighted) {
-        ctx.shadowBlur = highlighted ? 30 : 16;
-        ctx.shadowColor = highlighted ? colors.highlight : color;
-      } else if (colors.isDark) {
-        ctx.shadowBlur = (node.importance || 1) * 4;
-        ctx.shadowColor = color;
-      }
-    } else {
-      ctx.shadowBlur = 0;
+    ctx.fillStyle = colors.region;
+    for (const g of layout.groups) {
+      ctx.beginPath();
+      ctx.arc(g.x, g.y, g.r, 0, 2 * Math.PI);
+      ctx.fill();
     }
-
-    // Circle
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, 2 * Math.PI);
-    ctx.fillStyle = color;
-    ctx.globalAlpha = (dimmed ? 0.15 : isProject ? 1 : 0.85) * fadeAlpha;
-    ctx.fill();
-
-    // Stroke
-    if (isProject || highlighted || inActiveProject) {
-      ctx.strokeStyle = highlighted ? colors.highlight : inActiveProject ? colors.labelFill : color;
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-    }
-
-    ctx.shadowBlur = 0;
-    ctx.globalAlpha = (dimmed ? 0.15 : 1) * fadeAlpha;
-
-    // Labels
-    ctx.textAlign = "center";
-    if (isProject) {
-      ctx.font = "600 8px sans-serif";
-      ctx.fillStyle = color;
-      ctx.fillText(node.label.length > 14 ? node.label.substring(0, 13) + "…" : node.label, x, y + r + 9);
-    } else if (!isContext) {
-      // Only show labels when heavily zoomed in or if it's the specific node being hovered/spotlighted
-      const isSpotlighted = isHoverActive && (hoveredRef.current?.id === node.id || hoverNeighborsRef.current.has(node.id));
-      
-      const important = (node.importance ?? 1) >= 4;
-      if (isSpotlighted || (important && globalScale > 1.8)) {
-        ctx.font = "7px sans-serif";
-        ctx.fillStyle = colors.labelFill;
-        ctx.fillText(node.label.length > 18 ? node.label.substring(0, 17) + "…" : node.label, x, y + r + 7);
-      } else if (globalScale > 3.0) {
-        const labelAlpha = Math.min(1, (globalScale - 3.0) / 0.5);
-        ctx.globalAlpha = dimmed ? 0.15 * labelAlpha : labelAlpha;
-        ctx.font = "6px sans-serif";
-        ctx.fillStyle = colors.labelFillMuted;
-        ctx.fillText(node.label.length > 16 ? node.label.substring(0, 15) + "…" : node.label, x, y + r + 7);
-      }
-    }
-
+    for (const cluster of clusters) drawCluster(ctx, cluster, nodeById, scale);
     ctx.restore();
-  }, []);
+  };
 
-  const paintLink = useCallback((linkObj: unknown, ctx: CanvasRenderingContext2D): void => {
-    const link = linkObj as { source: FGNode; target: FGNode; type?: string };
-    const sx = link.source?.x ?? 0, sy = link.source?.y ?? 0;
-    const tx = link.target?.x ?? 0, ty = link.target?.y ?? 0;
+  const drawLink = useCallback((obj: object, ctx: CanvasRenderingContext2D, scale: number): void => {
     const colors = colorsRef.current;
-    
-    const isHoverActive = hoverNeighborsRef.current.size > 0;
-    const isNeighborLink = isHoverActive && (hoveredRef.current?.id === link.source.id || hoveredRef.current?.id === link.target.id);
-    const dimmed = isHoverActive && !isNeighborLink;
-
+    const link = obj as MapLink;
+    if (!colors || typeof link.source === "number" || typeof link.target === "number") return;
+    if (relation && link.type !== relation) return;
+    const { source: a, target: b } = link;
+    const inFocus = focusId !== null && (a.id === focusId || b.id === focusId);
+    const alpha = Math.min(alphaRef.current.get(a.id) ?? 0, alphaRef.current.get(b.id) ?? 0);
     ctx.save();
     ctx.beginPath();
-    ctx.moveTo(sx, sy);
-    ctx.lineTo(tx, ty);
-    ctx.strokeStyle = isNeighborLink ? colors.highlight : colors.linkStroke;
-    ctx.lineWidth = link.type === "project_scope" ? 1.5 : isNeighborLink ? 1.2 : 0.8;
-    ctx.globalAlpha = dimmed ? 0.1 : (isNeighborLink ? 0.9 : 0.4);
-    if (link.type === "context_of") ctx.setLineDash([2, 2]);
+    ctx.moveTo(a.x, a.y);
+    ctx.quadraticCurveTo((a.x + b.x) / 2 - (b.y - a.y) * 0.16, (a.y + b.y) / 2 + (b.x - a.x) * 0.16, b.x, b.y);
+    ctx.strokeStyle = inFocus ? colors.accent : colors.muted;
+    ctx.lineWidth = (inFocus ? 2 : 1.2) / scale;
+    ctx.globalAlpha = inFocus ? alpha : alpha * (focusId !== null ? 0.18 : 0.5);
     ctx.stroke();
     ctx.restore();
-  }, []);
+  }, [focusId, relation]);
 
-  // Draw cluster hulls BEFORE nodes (so they appear behind)
-  const drawClusterHulls = useCallback((ctx: CanvasRenderingContext2D): void => {
-    if (!showClustersRef.current) return;
-    const cls = clustersRef.current;
-    if (!cls.length) return;
-    const nodesById = nodesByIdRef.current;
-
-    for (const cluster of cls) {
-      const pts: [number, number][] = [];
-      for (const nid of cluster.node_ids) {
-        const n = nodesById.get(nid);
-        if (n?.x != null && n?.y != null) pts.push([n.x, n.y]);
-      }
-      if (!pts.length) continue;
-      const hull = hullPoints(pts, 18);
-      if (!hull || hull.length < 2) continue;
-
-      ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(hull[0][0], hull[0][1]);
-      for (let i = 1; i < hull.length; i++) ctx.lineTo(hull[i][0], hull[i][1]);
-      ctx.closePath();
-      ctx.fillStyle = cluster.color + "15";
-      ctx.strokeStyle = cluster.color + "60";
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([4, 3]);
-      ctx.fill();
+  const drawNode = useCallback((obj: NodeObject, ctx: CanvasRenderingContext2D, scale: number): void => {
+    const node = obj as MapNode;
+    const active = node.id === focusId || node.id === hoveredId;
+    ctx.save();
+    ctx.globalAlpha = alphaRef.current.get(node.id) ?? 0;
+    ctx.beginPath();
+    // Never smaller than a visible speck, even with hundreds of projects on screen.
+    ctx.arc(node.x, node.y, Math.max(node.r, 1.5 / scale) * (active ? 1.25 : 1), 0, 2 * Math.PI);
+    ctx.fillStyle = nodeColor(node.category);
+    ctx.fill();
+    if (node.id === selectedId && colorsRef.current) {
+      ctx.strokeStyle = colorsRef.current.text;
+      ctx.lineWidth = 2 / scale;
       ctx.stroke();
-      ctx.restore();
     }
-  }, []);
+    ctx.restore();
+  }, [focusId, hoveredId, selectedId]);
 
-  const handleNodeClick = useCallback((nodeObj: NodeObject): void => {
-    const node = nodeObj as FGNode;
-    if ("is_project" in node) {
-      router.push(`/project/${encodeURIComponent(node.label)}`);
-    } else {
-      onNodeClickRef.current(node as GraphNode);
+  const drawLabels = (ctx: CanvasRenderingContext2D, scale: number): void => {
+    const colors = colorsRef.current;
+    const fg = fgRef.current;
+    if (!colors || !fg || !size) return;
+    const font = getComputedStyle(containerRef.current!).fontFamily;
+    const from = fg.screen2GraphCoords(0, 0);
+    const to = fg.screen2GraphCoords(size.width, size.height);
+    const taken: Box[] = [];
+
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.lineJoin = "round";
+
+    ctx.font = `600 ${13 / scale}px ${font}`;
+    ctx.globalAlpha = selectedId !== null ? 0.6 : 1;
+    for (const g of layout.groups) {
+      const width = ctx.measureText(g.label).width;
+      const box = { left: g.x - width / 2, right: g.x + width / 2, top: g.y - g.r - 18 / scale, bottom: g.y - g.r - 3 / scale };
+      if (taken.some((t) => overlaps(t, box))) continue;
+      taken.push(box);
+      ctx.fillStyle = colors.muted;
+      ctx.fillText(g.label, g.x, box.top);
     }
-  }, [router]);
 
-  const handleNodeHover = useCallback((nodeObj: NodeObject | null): void => {
-    hoveredRef.current = nodeObj as FGNode | null;
-    
-    // Spotlight focus effect - compute neighbors
-    if (nodeObj) {
-      const neighbors = new Set<number>();
-      const fgNode = nodeObj as FGNode;
-      neighbors.add(fgNode.id);
-      
-      // Calculate 1st degree neighbors for the spotlight effect
-      data.links.forEach((l: any) => {
-        const src = typeof l.source === 'object' ? l.source.id : l.source;
-        const tgt = typeof l.target === 'object' ? l.target.id : l.target;
-        if (src === fgNode.id) neighbors.add(tgt);
-        if (tgt === fgNode.id) neighbors.add(src);
+    const visible = layout.nodes.filter((n) => n.x > from.x && n.x < to.x && n.y > from.y && n.y < to.y);
+    const lit = visible.filter((n) => (alphaRef.current.get(n.id) ?? 0) > 0.6);
+    const dots = lit.map((n) => ({ id: n.id, left: n.x - n.r, right: n.x + n.r, top: n.y - n.r, bottom: n.y + n.r }));
+    const rank = (n: MapNode): number =>
+      n.id === hoveredId ? 100 : n.id === focusId ? 90 : focus?.has(n.id) ? 50 + n.importance : n.importance;
+    // Importance 5 is named from far away; the rest appear as you zoom in.
+    const lowest = scale > 3 ? 1 : scale > 2.2 ? 3 : scale > 1.5 ? 4 : 5;
+
+    ctx.font = `${LABEL_SIZE / scale}px ${font}`;
+    ctx.lineWidth = 3.5 / scale;
+    ctx.strokeStyle = colors.region;
+    ctx.fillStyle = colors.text;
+    let drawn = 0;
+    for (const n of [...lit].sort((a, b) => rank(b) - rank(a))) {
+      const forced = rank(n) >= 90;
+      if (drawn >= MAX_LABELS || (!forced && !focus?.has(n.id) && !matchIds?.has(n.id) && n.importance < lowest)) continue;
+      let lines = labelLinesRef.current.get(n.label);
+      if (!lines) labelLinesRef.current.set(n.label, (lines = wrapLabel(n.label)));
+      const half = Math.max(...lines.map((line) => ctx.measureText(line).width)) / 2;
+      const height = (lines.length * LABEL_LINE) / scale;
+      const gap = n.r * 1.25 + 4 / scale;
+      const below = { x: n.x, top: n.y + gap };
+      const beside = n.y - height / 2;
+      const boxAt = (at: { x: number; top: number }): Box => ({ left: at.x - half, right: at.x + half, top: at.top, bottom: at.top + height });
+      const place = [
+        below,
+        { x: n.x, top: n.y - gap - height },
+        { x: n.x + gap + half, top: beside },
+        { x: n.x - gap - half, top: beside },
+      ].find((at) => {
+        const box = boxAt(at);
+        return !taken.some((t) => overlaps(t, box)) && !dots.some((d) => d.id !== n.id && overlaps(d, box));
+      }) ?? (forced ? below : undefined);
+      if (!place) continue;
+      taken.push(boxAt(place));
+      ctx.globalAlpha = alphaRef.current.get(n.id) ?? 0;
+      lines.forEach((line, i) => {
+        ctx.strokeText(line, place.x, place.top + (i * LABEL_LINE) / scale);
+        ctx.fillText(line, place.x, place.top + (i * LABEL_LINE) / scale);
       });
-      hoverNeighborsRef.current = neighbors;
-    } else {
-      hoverNeighborsRef.current.clear();
+      drawn++;
     }
-    
-    const tip = tooltipRef.current;
-    if (!tip) return;
-    if (nodeObj) {
-      const node = nodeObj as FGNode;
-      populateTooltip(tip, node);
-      tip.style.left = `${mouseRef.current.x + 14}px`;
-      tip.style.top = `${mouseRef.current.y - 10}px`;
-      tip.style.visibility = "visible";
-    } else {
-      tip.style.visibility = "hidden";
-    }
+    ctx.restore();
+  };
+
+  const paintHitArea = useCallback((obj: NodeObject, color: string, ctx: CanvasRenderingContext2D, scale: number): void => {
+    const node = obj as MapNode;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(node.x, node.y, Math.max(node.r + 2, 9 / scale), 0, 2 * Math.PI);
+    ctx.fill();
   }, []);
 
-  const handleMouseMove = useCallback((e: React.MouseEvent): void => {
-    mouseRef.current = { x: e.clientX, y: e.clientY };
-    if (hoveredRef.current && tooltipRef.current) {
-      tooltipRef.current.style.left = `${e.clientX + 14}px`;
-      tooltipRef.current.style.top = `${e.clientY - 10}px`;
-    }
-  }, []);
+  const handleBackgroundClick = (event: MouseEvent): void => {
+    const fg = fgRef.current;
+    const at = fg?.screen2GraphCoords(event.offsetX, event.offsetY);
+    const group = at && layout.groups.find((g) => isInside(g, at, 24 / (fg?.zoom() ?? 1)));
+    onBackgroundClick?.();
+    if (selectedId !== null || !group) return;
+    // A click on the name opens the project; a click inside the circle moves closer.
+    if (group.key !== null && onProjectClick && at.y < group.y - group.r) onProjectClick(group.key);
+    else show({ left: group.x - group.r, right: group.x + group.r, top: group.y - group.r - 12, bottom: group.y + group.r }, 3, glideMs());
+  };
 
   return (
     <GraphErrorBoundary>
-      <div
-        className="w-full h-full"
-        onMouseMove={handleMouseMove}
-        role="img"
-        aria-label="LTM memory graph"
-      >
-        <ForceGraph2D
-          ref={fgRef as MutableRefObject<ForceGraphMethods<FGNode> | undefined>}
-          graphData={data as unknown as { nodes: FGNode[]; links: object[] }}
-          backgroundColor={colorsRef.current.bg}
-          nodeCanvasObject={paintNode}
-          nodeCanvasObjectMode={() => "replace"}
-          linkCanvasObject={paintLink}
-          linkCanvasObjectMode={() => "replace"}
-          linkDirectionalParticles={(link: any) => {
-             if (!electricEffectsRef.current) return 0;
-             const isHoverActive = hoverNeighborsRef.current.size > 0;
-             if (isHoverActive) {
-                const src = link.source.id;
-                const tgt = link.target.id;
-                if (hoveredRef.current?.id === src || hoveredRef.current?.id === tgt) return 3;
-                return 0;
-             }
-             return (link.type === "project_scope" || link.type === "reasoning") ? 2 : 0;
-          }}
-          linkDirectionalParticleWidth={2.5}
-          linkDirectionalParticleSpeed={0.006}
-          linkDirectionalParticleColor={() => colorsRef.current.highlight}
-          onNodeClick={handleNodeClick}
-          onNodeHover={handleNodeHover}
-          onRenderFramePre={drawClusterHulls}
-          d3AlphaDecay={0.05}
-          cooldownTicks={150}
-          autoPauseRedraw={false}
-        />
+      <div ref={containerRef} className="w-full h-full overflow-hidden" role="img" aria-label="Map of memories, grouped by project">
+        {size && (
+          <ForceGraph2D
+            ref={fgRef}
+            width={size.width}
+            height={size.height}
+            graphData={layout}
+            minZoom={MIN_FIT_ZOOM}
+            maxZoom={5}
+            nodeLabel={() => ""}
+            nodeCanvasObject={drawNode}
+            nodePointerAreaPaint={paintHitArea}
+            linkCanvasObject={drawLink}
+            onRenderFramePre={drawRegions}
+            onRenderFramePost={drawLabels}
+            onNodeClick={(node) => onNodeClick(node as MapNode)}
+            onNodeHover={(node) => setHoveredId(node ? (node as MapNode).id : null)}
+            onBackgroundClick={handleBackgroundClick}
+            enableNodeDrag={false}
+            cooldownTicks={0}
+            autoPauseRedraw={!moving}
+          />
+        )}
       </div>
     </GraphErrorBoundary>
   );
 });
+
+function isInside(g: MapGroup, at: { x: number; y: number }, nameHeight: number): boolean {
+  const inCircle = Math.hypot(at.x - g.x, at.y - g.y) <= g.r;
+  const onName = Math.abs(at.x - g.x) < g.r && at.y < g.y - g.r && at.y > g.y - g.r - nameHeight;
+  return inCircle || onName;
+}
+
+function drawCluster(ctx: CanvasRenderingContext2D, cluster: Cluster, nodeById: Map<number, MapNode>, scale: number): void {
+  // A cluster can span projects; outline each project's part so no shape crosses the map.
+  const parts = new Map<string | null, [number, number][]>();
+  for (const id of cluster.node_ids) {
+    const n = nodeById.get(id);
+    if (!n) continue;
+    const key = n.project_scope ?? null;
+    parts.set(key, [...(parts.get(key) ?? []), [n.x, n.y]]);
+  }
+  for (const points of parts.values()) {
+    const hull = points.length > 1 ? hullPoints(points, 16) : null;
+    if (!hull) continue;
+    ctx.beginPath();
+    hull.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+    ctx.closePath();
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = `${cluster.color}90`;
+    ctx.lineWidth = 1.5 / scale;
+    ctx.stroke();
+  }
+}
 
 export default Graph;

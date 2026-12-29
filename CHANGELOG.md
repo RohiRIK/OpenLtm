@@ -1,5 +1,24 @@
 # Changelog
 
+## [2.28.0] — 2026-12-29
+
+### Changed
+- **The graph app is redesigned.** Every project is a circle on the map with its memories inside, and the map stays still. Selecting a memory moves to it, fades the rest and says in words how it is linked. All screens share one menu on the left and one side panel for details, and they work at phone width.
+- **Ask shows its results.** It lists the memories closest in meaning and opens the one you pick on the map. It needs a search model, chosen in Settings. Before, it threw the results away.
+- **Search** finds memories by their words and jumps to any screen.
+- **Connections** shows how one project's memories are linked, one type of link at a time if you want.
+- Collections open on their own page, with search, archive and restore.
+
+### Fixed
+- The Behavior settings were blank until something had been saved. They now show the defaults in use.
+- Project pages no longer count or list memories that were replaced or archived.
+- A collections page that fails to load says so. It used to look empty.
+
+### Removed
+- The health history chart and `/api/health/history`. The numbers in it were made up from the current score.
+- Buttons in Ask that did nothing (web, image, voice and others), and the settings page inside each project, which changed the settings of every project. Use **Settings** instead.
+- The `framer-motion` dependency.
+
 ## [2.27.2] — 2026-12-24
 
 ### Docs
