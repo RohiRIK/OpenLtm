@@ -1,4 +1,5 @@
-import { categoryBadgeColors } from "@/lib/categoryColors";
+import { ago, parseTime } from "@/lib/time";
+import { cn } from "@/lib/utils";
 
 export function ConfidenceBar({ v }: { v: number }) {
   const pct = Math.round(v * 100);
@@ -22,19 +23,9 @@ export function TagChip({ name }: { name: string }) {
   );
 }
 
-export function CategoryBadge({ category }: { category: string }) {
-  // We use the existing categoryBadgeColors mapping but can gradually replace it with standard tokens
-  const colors = categoryBadgeColors[category] ?? "bg-white/5 text-muted-foreground border-white/10";
-  return (
-    <span className={`inline-block px-2 py-0.5 text-[10px] uppercase tracking-widest font-semibold rounded border ${colors}`}>
-      {category}
-    </span>
-  );
-}
-
 export function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <div className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-1.5">
+    <div className="mb-1.5 text-sm text-muted-foreground">
       {children}
     </div>
   );
@@ -50,13 +41,28 @@ export function MetaRow({ label, children }: { label: string; children: React.Re
 }
 
 export function RelativeTime({ iso }: { iso: string }) {
-  const date = new Date(iso);
-  const now = Date.now();
-  const diff = now - date.getTime();
-  const days = Math.floor(diff / 86400000);
-  if (days === 0) return <span title={date.toLocaleString()}>today</span>;
-  if (days === 1) return <span title={date.toLocaleString()}>yesterday</span>;
-  if (days < 30) return <span title={date.toLocaleString()}>{days}d ago</span>;
-  if (days < 365) return <span title={date.toLocaleString()}>{Math.floor(days / 30)}mo ago</span>;
-  return <span title={date.toLocaleString()}>{Math.floor(days / 365)}y ago</span>;
+  return <span title={parseTime(iso).toLocaleString()}>{ago(iso)}</span>;
+}
+
+export function PanelButton({ pressed, disabled, onClick, children }: {
+  /** Set only for buttons that stay on or off. */
+  pressed?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        "h-8 rounded-full bg-[var(--bg-tertiary)] px-3 text-sm transition-colors hover:text-[var(--accent)] disabled:opacity-50",
+        pressed && "text-[var(--accent)] ring-1 ring-[var(--accent)]",
+      )}
+    >
+      {children}
+    </button>
+  );
 }

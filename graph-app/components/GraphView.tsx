@@ -2,338 +2,294 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { SlidersHorizontal, Maximize2, RotateCcw, X, Zap, ZapOff, Search } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { Search, SlidersHorizontal, X } from "lucide-react";
 import ClusterControls from "@/components/ClusterControls";
-import ClusterPanel from "@/components/ClusterPanel";
-import NodeLegend from "@/components/NodeLegend";
+import { Chip } from "@/components/Page";
 import Sidebar from "@/components/Sidebar";
 import FilterRail from "@/components/graph/FilterRail";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { api } from "@/lib/api";
+import { linkEnd } from "@/lib/mapLayout";
+import { nodeColor } from "@/lib/nodeColors";
+import { useOpenOnMap } from "@/lib/openOnMap";
+import { capitalize } from "@/lib/relationWords";
 import { useWebSocket } from "@/lib/useWebSocket";
 import { cn } from "@/lib/utils";
-import type { Cluster, GraphData, GraphLink, GraphNode, Tag } from "@/lib/types";
+import type { Cluster, GraphData, GraphNode, Tag } from "@/lib/types";
 import type { GraphHandle } from "@/components/Graph";
 
-// D3 uses browser APIs — must be dynamically imported (no SSR)
-const Graph = dynamic(() => import("@/components/Graph"), {
-  ssr: false,
-  loading: () => (
-    <div className="flex items-center justify-center h-full text-muted-foreground text-sm">Loading graph…</div>
-  ),
-});
+// The canvas uses browser APIs, so it can't render on the server.
+const Graph = dynamic(() => import("@/components/Graph"), { ssr: false, loading: () => <Message>Loading map…</Message> });
 
 const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:7331";
+const HIDDEN_KEY = "ltm_hidden_projects";
+const CLUSTERS_KEY = "showClusters";
+const PANEL_WIDTH = 360;
+const KIND_ORDER = ["architecture", "constraint", "gotcha", "pattern", "workflow", "preference", "goal", "decision", "progress"];
+
+function readHidden(): Set<string> {
+  if (typeof window === "undefined") return new Set();
+  try { return new Set(JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? "[]") as string[]); }
+  catch { return new Set(); }
+}
+
+/** Only what the map draws, so a vote or a recall doesn't redraw it. */
+function fingerprint(g: GraphData): string {
+  return JSON.stringify([
+    g.nodes.map((n) => [n.id, n.label, n.content, n.category, n.importance, n.project_scope, n.tags]),
+    g.links.map((l) => [linkEnd(l.source), linkEnd(l.target), l.type]),
+  ]);
+}
 
 export default function GraphView() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [data, setData] = useState<GraphData | null>(null);
-  const [tags, setTags] = useState<Tag[]>([]);
-  const [selected, setSelected] = useState<GraphNode | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [activeProject, setActiveProject] = useState<string | null>(() => searchParams.get("project") ?? null);
-  const [importanceMin, setImportanceMin] = useState(() => {
-    const p = searchParams.get("importance");
-    return p ? Math.max(1, Math.min(5, Number(p))) : 1;
-  });
-  const [activeTags, setActiveTags] = useState<Set<string>>(new Set());
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const [hiddenProjects, setHiddenProjects] = useState<Set<string>>(() => {
-    if (typeof window === "undefined") return new Set();
-    try { return new Set(JSON.parse(localStorage.getItem("ltm_hidden_projects") ?? "[]")); }
-    catch { return new Set(); }
-  });
-  const [clusters, setClusters] = useState<Cluster[]>([]);
-  const [showClusters, setShowClusters] = useState<boolean>(() => {
-    if (typeof window === "undefined") return true;
-    const saved = localStorage.getItem("showClusters");
-    return saved === null ? true : saved === "true";
-  });
-  const [selectedCluster, setSelectedCluster] = useState<Cluster | null>(null);
-  const [electricEffectsEnabled, setElectricEffectsEnabled] = useState<boolean>(() => {
-    const p = searchParams.get("electric");
-    if (p !== null) return p === "true";
-    if (typeof window === "undefined") return true;
-    const saved = localStorage.getItem("ltm_electric_effects");
-    return saved === null ? true : saved === "true";
-  });
   const graphRef = useRef<GraphHandle>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const fingerprintRef = useRef("");
 
-  const loadClusters = useCallback(async () => {
-    try {
-      setClusters(await api.clusters());
-    } catch {
-      // clusters may not exist yet — ignore
-    }
-  }, []);
+  const [data, setData] = useState<GraphData | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [tags, setTags] = useState<Tag[]>([]);
+  const [clusters, setClusters] = useState<Cluster[]>([]);
+  const [selectedId, setSelectedId] = useState<number | null>(() => Number(searchParams.get("memory")) || null);
+  const [query, setQuery] = useState("");
+  const [kind, setKind] = useState<string | null>(null);
+  const [activeTags, setActiveTags] = useState<Set<string>>(new Set());
+  const [activeProject, setActiveProject] = useState<string | null>(() => searchParams.get("project"));
+  const [importanceMin, setImportanceMin] = useState(() => Math.max(1, Math.min(5, Number(searchParams.get("importance")) || 1)));
+  const [hiddenProjects, setHiddenProjects] = useState<Set<string>>(readHidden);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [showClusters, setShowClusters] = useState(
+    () => typeof window !== "undefined" && localStorage.getItem(CLUSTERS_KEY) === "true",
+  );
 
-  const toggleHideProject = useCallback((name: string) => {
-    setHiddenProjects(prev => {
-      const next = new Set(prev);
-      if (next.has(name)) next.delete(name); else next.add(name);
-      localStorage.setItem("ltm_hidden_projects", JSON.stringify([...next]));
-      return next;
-    });
-  }, []);
+  // ── Data ───────────────────────────────────────────────────────────────────
 
-  const graphFingerprintRef = useRef<string>("");
   const load = useCallback(async () => {
-    const g = await api.graph();
-    const fingerprint = `${g.nodes.length}:${g.links.length}`;
-    if (fingerprint !== graphFingerprintRef.current) {
-      graphFingerprintRef.current = fingerprint;
+    try {
+      const g = await api.graph();
+      const next = fingerprint(g);
+      setFailed(false);
+      if (next === fingerprintRef.current) return;
+      fingerprintRef.current = next;
       setData(g);
+    } catch {
+      setFailed(true);
     }
   }, []);
+  const loadClusters = useCallback(async () => {
+    // Groups may not be computed yet; the map works without them.
+    setClusters(await api.clusters().catch(() => []));
+  }, []);
 
-  useEffect(() => { void api.tags().then(setTags); }, []);
-  useEffect(() => { void load(); }, [load]);
-  useEffect(() => { void loadClusters(); }, [loadClusters]);
-
+  useEffect(() => { void load(); void loadClusters(); }, [load, loadClusters]);
+  useEffect(() => { api.tags().then(setTags).catch(() => {}); }, []);
   useWebSocket(WS_URL, load, loadClusters);
 
-  const toggleTag = useCallback((name: string) => {
-    setActiveTags(prev => {
-      const next = new Set(prev);
-      if (next.has(name)) next.delete(name); else next.add(name);
-      return next;
-    });
-  }, []);
-
-  // Sync state → URL search params
   useEffect(() => {
     const params = new URLSearchParams();
     if (activeProject) params.set("project", activeProject);
     if (importanceMin > 1) params.set("importance", String(importanceMin));
-    if (!electricEffectsEnabled) params.set("electric", "false");
-    const qs = params.toString();
-    const target = qs ? `?${qs}` : window.location.pathname;
-    if (target !== `${window.location.pathname}${window.location.search}`) {
-      router.replace(target, { scroll: false });
-    }
-  }, [activeProject, importanceMin, electricEffectsEnabled, router]);
+    if (selectedId !== null) params.set("memory", String(selectedId));
+    const search = params.size ? `?${params}` : "";
+    if (search !== window.location.search) router.replace(`${window.location.pathname}${search}`, { scroll: false });
+  }, [activeProject, importanceMin, selectedId, router]);
 
-  // Search → highlightedIds for graph dimming
-  const highlightedIds = useMemo((): Set<number> | undefined => {
-    if (!searchQuery.trim() || !data) return undefined;
-    const q = searchQuery.trim().toLowerCase();
-    const ids = new Set<number>();
-    for (const n of data.nodes) {
-      if (n.label.toLowerCase().includes(q) || n.content.toLowerCase().includes(q)) {
-        ids.add(n.id);
-      }
-    }
-    return ids.size > 0 ? ids : undefined;
-  }, [searchQuery, data]);
+  // ── What is on the map, and what stands out ────────────────────────────────
 
-  // Dim nodes that don't carry any active tag
-  const dimmedIds = useMemo((): Set<number> | undefined => {
-    if (!activeTags.size || !data) return undefined;
-    const dimmed = new Set<number>();
-    for (const n of data.nodes) {
-      if ("is_project" in n) continue;
-      if (!n.tags.some(t => activeTags.has(t))) dimmed.add(n.id);
-    }
-    return dimmed;
-  }, [data?.nodes, activeTags]);
+  const nodeById = useMemo(() => new Map(data?.nodes.map((n) => [n.id, n])), [data]);
+  const selected = selectedId === null ? null : nodeById.get(selectedId) ?? null;
 
-  const filteredData = useMemo((): GraphData | null => {
+  const shown = useMemo((): GraphData | null => {
     if (!data) return null;
-    const nodes = data.nodes.filter((n: GraphNode) => {
-      if ("is_project" in n) return !hiddenProjects.has(n.label);
-      if (n.project_scope && hiddenProjects.has(n.project_scope)) return false;
-      if (activeProject && n.project_scope !== activeProject) return false;
-      if (!("is_context" in n) && n.importance < importanceMin) return false;
-      return true;
+    const nodes = data.nodes.filter((n) => {
+      const project = "is_project" in n ? n.label : n.project_scope;
+      if (project && hiddenProjects.has(project)) return false;
+      if (activeProject && project !== activeProject) return false;
+      return "is_project" in n || "is_context" in n || n.importance >= importanceMin;
     });
-    const nodeIds = new Set(nodes.map((n: GraphNode) => n.id));
-    const links = data.links.filter((l: GraphLink) => {
-      const src = typeof l.source === "number" ? l.source : (l.source as GraphNode).id;
-      const tgt = typeof l.target === "number" ? l.target : (l.target as GraphNode).id;
-      return nodeIds.has(src) && nodeIds.has(tgt);
-    });
-    return { nodes, links };
+    const ids = new Set(nodes.map((n) => n.id));
+    return { nodes, links: data.links.filter((l) => ids.has(linkEnd(l.source)) && ids.has(linkEnd(l.target))) };
   }, [data, activeProject, importanceMin, hiddenProjects]);
 
-  const nodeById = useMemo(() => {
-    const map = new Map<number, GraphNode>();
-    for (const n of data?.nodes ?? []) map.set(n.id, n);
-    return map;
-  }, [data?.nodes]);
+  const items = useMemo(() => shown?.nodes.filter((n) => !("is_project" in n)) ?? [], [shown]);
+  const kinds = useMemo(() => {
+    const place = (k: string): number => (KIND_ORDER.includes(k) ? KIND_ORDER.indexOf(k) : KIND_ORDER.length);
+    return [...new Set(items.map((n) => n.category))].sort((a, b) => place(a) - place(b));
+  }, [items]);
 
-  const handleRelationClick = useCallback((id: number) => {
-    graphRef.current?.zoomToNode(id);
+  const search = query.trim().toLowerCase();
+  const matches = useMemo((): GraphNode[] | undefined => {
+    if (!search && !kind && !activeTags.size) return undefined;
+    return items.filter((n) =>
+      (!kind || n.category === kind) &&
+      (!activeTags.size || n.tags.some((t) => activeTags.has(t))) &&
+      (!search || n.label.toLowerCase().includes(search) || n.content.toLowerCase().includes(search)));
+  }, [items, kind, activeTags, search]);
+  const matchIds = useMemo(() => matches && new Set(matches.map((n) => n.id)), [matches]);
+
+  // ── Actions ────────────────────────────────────────────────────────────────
+
+  const saveHidden = useCallback((next: Set<string>) => {
+    localStorage.setItem(HIDDEN_KEY, JSON.stringify([...next]));
+    setHiddenProjects(next);
+  }, []);
+
+  function openMemory(id: number): void {
     const node = nodeById.get(id);
-    if (node) setSelected(node);
-  }, [nodeById]);
+    if (!node) return;
+    if (!shown?.nodes.some((n) => n.id === id)) {
+      // A linked memory can sit behind a filter; clear what hides it.
+      setActiveProject(null);
+      setImportanceMin(1);
+      if (node.project_scope && hiddenProjects.has(node.project_scope)) {
+        saveHidden(new Set([...hiddenProjects].filter((p) => p !== node.project_scope)));
+      }
+    }
+    setSelectedId(id);
+  }
+  useOpenOnMap(openMemory);
 
-  const nodeLabelById = useCallback((id: number) => nodeById.get(id)?.label, [nodeById]);
+  function showAll(): void {
+    setSelectedId(null);
+    setQuery("");
+    setKind(null);
+    setActiveTags(new Set());
+    setActiveProject(null);
+    setImportanceMin(1);
+    graphRef.current?.fitToScreen();
+  }
 
-  const allHidden = filteredData?.nodes.length === 0 && (data?.nodes.length ?? 0) > 0;
+  useEffect(() => {
+    function onKey(e: KeyboardEvent): void {
+      if (document.querySelector("[role=dialog]")) return;
+      const typing = (e.target as HTMLElement).closest("input, textarea, select");
+      if (e.key === "Escape" && !(typing && typing !== searchRef.current)) {
+        setSelectedId(null);
+        setFiltersOpen(false);
+      } else if (e.key === "/" && !typing) {
+        e.preventDefault();
+        searchRef.current?.focus();
+      }
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+
+  const hiddenFilters = activeTags.size + (activeProject ? 1 : 0) + (importanceMin > 1 ? 1 : 0) + hiddenProjects.size;
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-background">
-      {/* Canvas layer */}
-      <div className="absolute inset-0">
-        {!filteredData ? (
-          <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
-            Loading graph…
-          </div>
-        ) : allHidden ? (
-          <div className="flex flex-col items-center justify-center h-full gap-3 text-muted-foreground">
-            <p className="text-sm">All projects are hidden.</p>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setHiddenProjects(() => {
-                localStorage.setItem("ltm_hidden_projects", "[]");
-                return new Set();
-              })}
-            >
-              Show all projects
-            </Button>
-          </div>
+    <div className="flex h-full flex-col">
+      <header className="space-y-3 px-5 pb-3 pt-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="mr-auto text-2xl font-semibold tracking-tight">Map</h1>
+          <label className="flex h-9 w-56 items-center gap-2 rounded-lg bg-[var(--bg-secondary)] px-3 focus-within:ring-2 focus-within:ring-[var(--accent)]">
+            <Search className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+            <input
+              ref={searchRef}
+              type="search"
+              value={query}
+              onChange={(e) => { setQuery(e.target.value); setSelectedId(null); }}
+              onKeyDown={(e) => { if (e.key === "Enter" && matches?.[0]) openMemory(matches[0].id); }}
+              placeholder="Find a memory"
+              aria-label="Find a memory"
+              className="w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-[var(--text-muted)]"
+            />
+          </label>
+          <Button variant="secondary" size="sm" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((o) => !o)}>
+            <SlidersHorizontal className="mr-2 h-4 w-4" aria-hidden />
+            Filters
+            {hiddenFilters > 0 && <span aria-hidden className="ml-2 tabular-nums text-[var(--accent)]">{hiddenFilters}</span>}
+          </Button>
+          <Button variant="secondary" size="sm" onClick={showAll}>Show all</Button>
+        </div>
+        <div role="group" aria-label="Show one kind of memory" className="flex flex-wrap gap-1">
+          <Chip pressed={kind === null} onClick={() => { setKind(null); setSelectedId(null); }}>All</Chip>
+          {kinds.map((k) => (
+            <Chip key={k} pressed={kind === k} kind={k} onClick={() => { setKind(kind === k ? null : k); setSelectedId(null); }}>
+              {capitalize(k)}
+            </Chip>
+          ))}
+        </div>
+      </header>
+
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        {!shown ? (
+          <Message>
+            {failed ? <>The memory server did not answer. <Button variant="link" onClick={() => void load()}>Try again</Button></> : "Loading map…"}
+          </Message>
+        ) : items.length === 0 ? (
+          <Message>
+            {data!.nodes.length === 0 ? "No memories yet. They appear here as your agents learn." : (
+              <>The filters hide every memory. <Button variant="link" onClick={() => { saveHidden(new Set()); showAll(); }}>Clear filters</Button></>
+            )}
+          </Message>
         ) : (
           <Graph
             ref={graphRef}
-            data={filteredData}
-            activeProject={activeProject}
-            dimmedIds={dimmedIds}
-            highlightedIds={highlightedIds}
-            clusters={clusters}
-            showClusters={showClusters}
-            electricEffectsEnabled={electricEffectsEnabled}
-            onNodeClick={node => { setSelectedCluster(null); setSelected(node); }}
-            onClusterClick={id => { setSelected(null); setSelectedCluster(clusters.find(c => c.id === id) ?? null); }}
+            data={shown}
+            selectedId={selected?.id ?? null}
+            matchIds={matchIds}
+            clusters={showClusters ? clusters : undefined}
+            coveredRight={selected ? PANEL_WIDTH : 0}
+            onNodeClick={(n) => setSelectedId(n.id)}
+            onProjectClick={(name) => router.push(`/projects/${encodeURIComponent(name)}`)}
+            onBackgroundClick={() => { setSelectedId(null); setFiltersOpen(false); }}
           />
         )}
-      </div>
 
-      {/* Legend (token-based overlay) */}
-      <NodeLegend />
+        {matches?.length === 0 && items.length > 0 && !selected && (
+          <p role="status" className="pointer-events-none absolute inset-x-0 top-4 text-center text-sm text-[var(--text-muted)]">
+            No memory matches.
+          </p>
+        )}
 
-      {/* Floating toolbar — top-right */}
-      <motion.div
-        initial={{ opacity: 0, y: -20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3, ease: "easeOut" }}
-        className="absolute top-5 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 rounded-full border border-white/10 bg-black/40 p-1.5 shadow-[0_8px_32px_rgba(0,0,0,0.5)] backdrop-blur-xl ring-1 ring-white/5 supports-[backdrop-filter]:bg-black/20"
-      >
-        <Button
-          variant={filtersOpen ? "secondary" : "ghost"}
-          size="sm"
-          className="h-7 gap-1.5 text-xs"
-          onClick={() => setFiltersOpen(o => !o)}
-        >
-          <SlidersHorizontal className="h-3.5 w-3.5" />
-          Filters
-        </Button>
-        <Separator orientation="vertical" className="h-4" />
-        <ClusterControls
-          showClusters={showClusters}
-          onToggle={val => { setShowClusters(val); localStorage.setItem("showClusters", String(val)); }}
-          onRecomputed={() => void loadClusters()}
-        />
-        <Separator orientation="vertical" className="h-4" />
-        <Button 
-          variant={electricEffectsEnabled ? "secondary" : "ghost"} 
-          size="icon" 
-          className="h-7 w-7 text-yellow-500 hover:text-yellow-400" 
-          title={electricEffectsEnabled ? "Disable electric effects" : "Enable electric effects"} 
-          onClick={() => {
-            const next = !electricEffectsEnabled;
-            setElectricEffectsEnabled(next);
-            localStorage.setItem("ltm_electric_effects", String(next));
-          }}
-        >
-          {electricEffectsEnabled ? <Zap className="h-3.5 w-3.5 fill-current" /> : <ZapOff className="h-3.5 w-3.5" />}
-        </Button>
-        <Separator orientation="vertical" className="h-4" />
-        <Button variant="ghost" size="icon" className="h-7 w-7" title="Fit to screen" onClick={() => graphRef.current?.fitToScreen()}>
-          <Maximize2 className="h-3.5 w-3.5" />
-        </Button>
-        <Button variant="ghost" size="icon" className="h-7 w-7" title="Reset simulation" onClick={() => graphRef.current?.resetSimulation()}>
-          <RotateCcw className="h-3.5 w-3.5" />
-        </Button>
-      </motion.div>
-
-      {/* Filter panel — floating left, non-modal so the graph updates live */}
-      <AnimatePresence>
         {filtersOpen && (
-          <motion.div
-            initial={{ opacity: 0, x: -20, scale: 0.95 }}
-            animate={{ opacity: 1, x: 0, scale: 1 }}
-            exit={{ opacity: 0, x: -20, scale: 0.95 }}
-            transition={{ duration: 0.3, ease: "easeOut" }}
-            className="absolute top-5 left-5 z-10 flex w-[320px] flex-col rounded-2xl border border-white/10 bg-black/40 shadow-[0_8px_32px_rgba(0,0,0,0.5)] backdrop-blur-xl max-h-[calc(100%-2.5rem)] pointer-events-auto ring-1 ring-white/5 overflow-hidden"
-          >
-            <div className="flex items-center justify-between border-b border-white/10 bg-white/5 px-5 py-3">
-              <span className="text-sm font-semibold text-white tracking-wide">Filters</span>
-              <Button variant="ghost" size="icon" className="h-7 w-7 text-white/70 hover:text-white hover:bg-white/10 rounded-full" onClick={() => setFiltersOpen(false)}>
-                <X className="h-3.5 w-3.5" />
-              </Button>
+          <section aria-label="Filters" className="enter-panel absolute right-4 top-0 z-30 max-h-[calc(100%-1rem)] w-80 max-w-[calc(100%-2rem)] overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--bg-secondary)] p-4">
+            <div className="flex items-center justify-between">
+              <h2 className="font-semibold">Filters</h2>
+              <button aria-label="Close filters" onClick={() => setFiltersOpen(false)} className="grid h-8 w-8 place-items-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)]">
+                <X className="h-4 w-4" />
+              </button>
             </div>
-            <div className="overflow-y-auto px-4 pb-4">
-              <FilterRail
-                nodes={data?.nodes ?? []}
-                importanceMin={importanceMin}
-                onImportanceMin={setImportanceMin}
-                activeProject={activeProject}
-                hiddenProjects={hiddenProjects}
-                onSelectProject={setActiveProject}
-                onToggleHide={toggleHideProject}
-                tags={tags}
-                activeTags={activeTags}
-                onToggleTag={toggleTag}
-                onClearTags={() => setActiveTags(new Set())}
+            <FilterRail
+              nodes={data?.nodes ?? []}
+              importanceMin={importanceMin}
+              onImportanceMin={setImportanceMin}
+              activeProject={activeProject}
+              hiddenProjects={hiddenProjects}
+              onSelectProject={setActiveProject}
+              onToggleHide={(name) => saveHidden(toggled(hiddenProjects, name))}
+              tags={tags}
+              activeTags={activeTags}
+              onToggleTag={(name) => setActiveTags((prev) => toggled(prev, name))}
+              onClearTags={() => setActiveTags(new Set())}
+            />
+            <div className="mt-4 border-t border-[var(--border)] pt-4">
+              <ClusterControls
+                showClusters={showClusters}
+                onToggle={(on) => { setShowClusters(on); localStorage.setItem(CLUSTERS_KEY, String(on)); }}
+                onRecomputed={() => void loadClusters()}
               />
             </div>
-          </motion.div>
+          </section>
         )}
-      </AnimatePresence>
 
-      {/* Inspector / cluster panel — floating right, non-modal */}
-      <div className="absolute top-5 right-5 z-20 flex h-[calc(100%-2.5rem)]">
-        {selectedCluster ? (
-          <ClusterPanel
-            cluster={selectedCluster}
-            onClose={() => setSelectedCluster(null)}
-            onUpdated={() => void loadClusters()}
-          />
-        ) : (
-          <Sidebar
-            node={selected}
-            onClose={() => setSelected(null)}
-            onRelationClick={handleRelationClick}
-            nodeLabelById={nodeLabelById}
-            onUpdated={() => void load()}
-          />
+        {selected && (
+          <div className="enter-panel absolute inset-y-0 right-0 z-20 max-w-full" style={{ width: PANEL_WIDTH }}>
+            <Sidebar node={selected} onClose={() => setSelectedId(null)} onRelationClick={openMemory} onUpdated={() => void load()} />
+          </div>
         )}
-      </div>
-      {/* Search-to-focus — floating bottom center */}
-      <div className="absolute bottom-8 left-1/2 -translate-x-1/2 z-10">
-        <div className="flex items-center gap-2">
-          <Search className="h-3.5 w-3.5" style={{ color: 'var(--text-muted)' }} />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
-            placeholder="Search nodes…"
-            className="bg-transparent text-sm outline-none"
-            style={{
-              color: 'var(--text-primary)',
-              borderBottom: '1px solid #ffedd7',
-              borderRadius: 0,
-              padding: '4px 0',
-              width: 220,
-              fontFamily: 'var(--font-inter), sans-serif',
-            }}
-          />
-        </div>
       </div>
     </div>
   );
+}
+
+function toggled(set: Set<string>, name: string): Set<string> {
+  return set.has(name) ? new Set([...set].filter((x) => x !== name)) : new Set([...set, name]);
+}
+
+function Message({ children }: { children: React.ReactNode }) {
+  return <div className="flex h-full items-center justify-center text-sm text-[var(--text-muted)]">{children}</div>;
 }

@@ -1,226 +1,202 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Table2, Search, Archive, ArchiveRestore, ShieldAlert } from "lucide-react";
-import { api } from "@/lib/api";
-import { Badge } from "@/components/ui/badge";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { fieldClass, Note, Page, Rows } from "@/components/Page";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription } from "@/components/ui/empty";
-import type { CollectionRecords, CollectionSummary } from "@/lib/types";
+import { api } from "@/lib/api";
+import { ago, parseTime } from "@/lib/time";
+import type { CollectionField, CollectionRecords, CollectionSummary } from "@/lib/types";
+import { capitalize } from "@/lib/relationWords";
+import { cn } from "@/lib/utils";
+import { count, shortName } from "@/lib/words";
 
-function shortName(name: string): string {
-  return name.split("/").pop() || name;
-}
+const TYPING_PAUSE_MS = 200;
+
+const scopeName = (c: CollectionSummary): string => (c.project_scope ? shortName(c.project_scope) : "Every project");
+
+const ORIGINS: Record<string, string> = {
+  "owner-statement": "You",
+  "agent-observation": "An agent",
+  "external-source": "An outside source",
+  proposal: "A suggestion",
+  "historical-approval": "An earlier approval",
+};
+const originName = (origin: string | null): string => (origin ? ORIGINS[origin] ?? origin : "Unknown");
 
 function cellText(value: unknown): string {
   if (value === undefined || value === null) return "";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
   if (Array.isArray(value)) return value.join(", ");
-  return String(value);
+  return typeof value === "object" ? JSON.stringify(value) : String(value);
 }
 
 export default function CollectionsPage() {
-  const [collections, setCollections] = useState<CollectionSummary[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [selected, setSelected] = useState<number | null>(null);
+  return <Suspense><Collections /></Suspense>;
+}
+
+function Collections() {
+  const openId = Number(useSearchParams().get("collection")) || null;
+  const [collections, setCollections] = useState<CollectionSummary[] | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      setCollections(await api.collections());
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  const open = collections?.find((c) => c.id === openId);
+  if (open) return <Collection key={open.id} collection={open} onChange={load} />;
+
+  const sorted = [...(collections ?? [])].sort((a, b) => a.status.localeCompare(b.status) || a.name.localeCompare(b.name));
+  return (
+    <Page title="Collections" summary="Tables your agents keep for facts that share a shape, such as servers or releases.">
+      {failed && <Note alert>The memory server did not answer. Reload the page to try again.</Note>}
+      {!failed && !collections && <Note>Loading…</Note>}
+      {collections && openId !== null && <Note alert>This collection no longer exists.</Note>}
+      {collections?.length === 0 && (
+        <div className="py-16 text-center">
+          <p className="font-medium">No collections yet</p>
+          <p className="mt-1 text-sm text-[var(--text-muted)]">An agent creates one when it has several facts of the same kind to save.</p>
+        </div>
+      )}
+      {sorted.length > 0 && (
+        <Rows>
+          {sorted.map((c) => (
+            <li key={c.id}>
+              <Link href={`/collections?collection=${c.id}`} className="flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-[var(--bg-tertiary)]">
+                <span className={cn("min-w-0 flex-1", c.status === "archived" && "text-[var(--text-muted)]")}>
+                  <span className="block truncate font-medium">{c.name}</span>
+                  <span className="block text-sm text-[var(--text-muted)]">
+                    {[count(c.record_count, "record"), scopeName(c), ...(c.status === "archived" ? ["archived"] : [])].join(" · ")}
+                  </span>
+                </span>
+                <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+              </Link>
+            </li>
+          ))}
+        </Rows>
+      )}
+    </Page>
+  );
+}
+
+function Collection({ collection: c, onChange }: { collection: CollectionSummary; onChange: () => Promise<void> }) {
   const [records, setRecords] = useState<CollectionRecords | null>(null);
-  const [recordsError, setRecordsError] = useState<string | null>(null);
   const [text, setText] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  const loadCollections = useCallback(async () => {
-    setLoading(true);
-    try {
-      const list = await api.collections();
-      setCollections(list);
-      setSelected((cur) => (cur !== null && list.some((c) => c.id === cur) ? cur : list[0]?.id ?? null));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const words = text.trim();
 
   useEffect(() => {
-    void loadCollections();
-  }, [loadCollections]);
+    let alive = true;
+    const timer = setTimeout(() => {
+      api.collectionRecords(c.id, words)
+        .then((r) => { if (alive) { setRecords(r); setError(null); } })
+        .catch(() => { if (alive) setError("Could not load the records."); });
+    }, words ? TYPING_PAUSE_MS : 0);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [c.id, words]);
 
-  const loadRecords = useCallback(async (id: number, q: string) => {
-    setRecordsError(null);
-    try {
-      setRecords(await api.collectionRecords(id, q));
-    } catch (err) {
-      setRecords(null);
-      setRecordsError((err as Error).message);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (selected === null) return;
-    const t = setTimeout(() => void loadRecords(selected, text.trim()), 200);
-    return () => clearTimeout(t);
-  }, [selected, text, loadRecords]);
-
-  const current = useMemo(() => collections.find((c) => c.id === selected) ?? null, [collections, selected]);
-
-  async function toggleArchived() {
-    if (!current) return;
+  const archived = c.status === "archived";
+  async function toggleArchived(): Promise<void> {
     setBusy(true);
+    setError(null);
     try {
-      await api.setCollectionArchived(current.id, current.status === "active");
-      await loadCollections();
+      await api.setCollectionArchived(c.id, !archived);
+      await onChange();
+    } catch {
+      setError(archived ? "Could not restore this collection." : "Could not archive this collection.");
     } finally {
       setBusy(false);
     }
   }
 
+  const warnings = [...new Set(records?.records.flatMap((r) => r.authority_note ?? []))];
   return (
-    <div className="h-full overflow-y-auto p-6 space-y-5">
-      <div>
-        <h1 className="text-lg font-semibold">Collections</h1>
-        <p className="text-sm text-[var(--text-muted)]">
-          Structured types your agents defined, and the records stored in them. Records are evidence, not permissions.
-        </p>
-      </div>
+    <Page
+      title={c.name}
+      className="max-w-6xl space-y-5"
+      summary={c.description}
+      actions={
+        <Button variant="secondary" size="sm" disabled={busy} title={archived ? undefined : "Agents stop using it. You can restore it here."} onClick={() => void toggleArchived()}>
+          {archived ? "Restore" : "Archive"}
+        </Button>
+      }
+    >
+      <Link href="/collections" className="flex w-fit items-center gap-1 text-sm text-[var(--text-muted)] hover:text-[var(--text-primary)]">
+        <ChevronLeft aria-hidden className="h-4 w-4" /> All collections
+      </Link>
+      <input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Find a record" aria-label="Find a record" className={cn(fieldClass, "max-w-sm")} />
+      {error && <Note alert>{error}</Note>}
+      {warnings.map((w) => <Note key={w}>{w}</Note>)}
+      {!records && !error && <Note>Loading…</Note>}
+      {records?.records.length === 0 && <Note>{words ? "No record matches." : "No records yet."}</Note>}
+      {records && records.records.length > 0 && <Records fields={c.fields} records={records.records} />}
+      {records && !words && records.records.length < c.record_count && <Note>Showing the first {records.records.length} of {c.record_count}. Search to find the rest.</Note>}
+      <Setup collection={c} />
+    </Page>
+  );
+}
 
-      {loading ? (
-        <div className="space-y-2">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <Skeleton key={i} className="h-16 w-full" />
+function Records({ fields, records }: { fields: CollectionField[]; records: CollectionRecords["records"] }) {
+  return (
+    <div className="overflow-x-auto rounded-lg bg-[var(--bg-secondary)]">
+      <table className="w-full border-collapse text-left text-sm">
+        <thead>
+          <tr className="border-b border-[var(--border)] text-[var(--text-muted)]">
+            {[...fields.map((f) => f.name), "From", "Updated"].map((h, i) => <th key={i} className="whitespace-nowrap px-4 py-2.5 font-normal">{h}</th>)}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-[var(--border)]">
+          {records.map((r) => (
+            <tr key={r.id} className={r.status === "archived" ? "text-[var(--text-muted)]" : undefined}>
+              {fields.map((f) => (
+                <td key={f.name} className="px-4 py-3 align-top"><span className="block w-max min-w-24 max-w-72 [overflow-wrap:anywhere]">{cellText(r.data[f.name])}</span></td>
+              ))}
+              <td className="whitespace-nowrap px-4 py-3 align-top text-[var(--text-muted)]">{originName(r.origin)}{r.status === "archived" && ", archived"}</td>
+              <td className="whitespace-nowrap px-4 py-3 align-top text-[var(--text-muted)]" title={parseTime(r.updated_at).toLocaleString()}>{ago(r.updated_at)}</td>
+            </tr>
           ))}
-        </div>
-      ) : collections.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <Table2 />
-            </EmptyMedia>
-            <EmptyTitle>No collections yet</EmptyTitle>
-            <EmptyDescription>
-              When an agent stores facts with a fixed shape (servers, releases, endpoints), it defines a collection with
-              the collection tool. They show up here.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
-          <nav aria-label="Collections" className="space-y-1">
-            {collections.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => {
-                  if (c.id !== selected) setText("");
-                  setSelected(c.id);
-                }}
-                aria-current={c.id === selected ? "true" : undefined}
-                className={`w-full text-left rounded-lg border p-3 transition-colors ${
-                  c.id === selected ? "border-primary/40 bg-primary/10" : "border-white/10 bg-white/5 hover:bg-white/10"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium text-sm truncate">{c.name}</span>
-                  <span className="text-xs text-muted-foreground shrink-0">{c.record_count}</span>
-                </div>
-                <div className="mt-1 flex items-center gap-1 flex-wrap text-xs text-muted-foreground">
-                  <span>{c.project_scope ? shortName(c.project_scope) : "global"}</span>
-                  {c.status === "archived" && <Badge variant="outline" className="text-[10px] py-0">archived</Badge>}
-                </div>
-              </button>
-            ))}
-          </nav>
-
-          {current && (
-            <section aria-label={`Collection ${current.name}`} className="space-y-4 min-w-0">
-              <div className="rounded-xl border border-white/10 bg-white/5 p-4 space-y-3">
-                <div className="flex items-start justify-between gap-4 flex-wrap">
-                  <div className="min-w-0">
-                    <h2 className="text-base font-semibold">{current.name}</h2>
-                    <p className="text-sm text-muted-foreground">{current.description}</p>
-                  </div>
-                  <Button variant="outline" size="sm" onClick={() => void toggleArchived()} disabled={busy}>
-                    {current.status === "active" ? (
-                      <><Archive className="w-4 h-4 mr-1" /> Archive</>
-                    ) : (
-                      <><ArchiveRestore className="w-4 h-4 mr-1" /> Restore</>
-                    )}
-                  </Button>
-                </div>
-                <div className="flex gap-2 flex-wrap text-xs text-muted-foreground">
-                  <span>v{current.version}</span>
-                  <span>·</span>
-                  <span>{current.origin ?? "origin unknown"}</span>
-                  {current.created_by && (<><span>·</span><span>by {current.created_by}</span></>)}
-                  {current.key_field && (<><span>·</span><span>key: {current.key_field}</span></>)}
-                  {current.indexes.length > 0 && (<><span>·</span><span>indexed: {current.indexes.join(", ")}</span></>)}
-                </div>
-                <div className="flex gap-1 flex-wrap">
-                  {current.fields.map((f) => (
-                    <Badge key={f.name} variant="secondary" className="font-normal" title={f.description}>
-                      {f.name}: {f.type === "enum" ? `enum(${(f.values ?? []).join("|")})` : f.type}
-                      {f.required ? " *" : ""}
-                    </Badge>
-                  ))}
-                </div>
-              </div>
-
-              <div className="relative max-w-sm">
-                <Search className="w-4 h-4 absolute left-2.5 top-2.5 text-muted-foreground" />
-                <Input
-                  aria-label="Search records"
-                  placeholder="Search records"
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                  className="pl-8"
-                />
-              </div>
-
-              {recordsError ? (
-                <p className="text-sm text-red-400">{recordsError}</p>
-              ) : !records ? (
-                <Skeleton className="h-32 w-full" />
-              ) : records.count === 0 ? (
-                <p className="text-sm text-muted-foreground">{text ? "No records match." : "No records yet."}</p>
-              ) : (
-                <div className="rounded-xl border border-white/10 overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        {current.fields.map((f) => (
-                          <TableHead key={f.name}>{f.name}</TableHead>
-                        ))}
-                        <TableHead>origin</TableHead>
-                        <TableHead>updated</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {records.records.map((r) => (
-                        <TableRow key={r.id} className={r.status === "archived" ? "opacity-50" : undefined}>
-                          {current.fields.map((f) => (
-                            <TableCell key={f.name} className="max-w-[320px] truncate" title={cellText(r.data[f.name])}>
-                              {cellText(r.data[f.name])}
-                            </TableCell>
-                          ))}
-                          <TableCell className="text-xs whitespace-nowrap">
-                            {r.authority_note && (
-                              <ShieldAlert className="inline w-3.5 h-3.5 mr-1 text-amber-400" aria-label={r.authority_note}>
-                                <title>{r.authority_note}</title>
-                              </ShieldAlert>
-                            )}
-                            {r.origin ?? "unknown"}
-                            {r.status === "archived" ? " · archived" : ""}
-                          </TableCell>
-                          <TableCell className="text-xs whitespace-nowrap">{new Date(r.updated_at.replace(" ", "T") + "Z").toLocaleString()}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              )}
-            </section>
-          )}
-        </div>
-      )}
+        </tbody>
+      </table>
     </div>
+  );
+}
+
+function Setup({ collection: c }: { collection: CollectionSummary }) {
+  const facts = [
+    ["Project", scopeName(c)],
+    ["Created by", c.created_by ?? originName(c.origin)],
+    ["Version", String(c.version)],
+    ["Identified by", c.key_field ?? "Nothing, so records can repeat"],
+    ...(c.indexes.length > 0 ? [["Indexed", c.indexes.join(", ")]] : []),
+  ];
+  return (
+    <details>
+      <summary className="cursor-pointer text-sm text-[var(--text-muted)] hover:text-[var(--text-primary)]">How this collection is set up</summary>
+      <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 rounded-lg bg-[var(--bg-secondary)] p-5 text-sm">
+        {facts.map(([label, value]) => (
+          <div key={label} className="contents"><dt className="text-[var(--text-muted)]">{label}</dt><dd>{value}</dd></div>
+        ))}
+        {c.fields.map((f) => (
+          <div key={f.name} className="contents">
+            <dt className="text-[var(--text-muted)]">{f.name}</dt>
+            <dd>
+              {f.values?.length ? `One of: ${f.values.join(", ")}` : capitalize(f.type)}
+              {f.required && " (required)"}
+              {f.description && <span className="block text-[var(--text-muted)]">{f.description}</span>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </details>
   );
 }

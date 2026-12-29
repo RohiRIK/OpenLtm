@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 
 interface Props {
@@ -9,39 +10,36 @@ interface Props {
 }
 
 export default function ClusterControls({ showClusters, onToggle, onRecomputed }: Props) {
-  const [recomputing, setRecomputing] = useState(false);
+  const [state, setState] = useState<"idle" | "working" | "failed">("idle");
 
-  const handleRecompute = async () => {
-    setRecomputing(true);
+  async function recompute(): Promise<void> {
+    setState("working");
     try {
       await api.recomputeClusters();
       onRecomputed();
+      setState("idle");
     } catch {
-      // silently fail
-    } finally {
-      setRecomputing(false);
+      setState("failed");
     }
-  };
+  }
 
   return (
-    <div className="flex items-center gap-2">
-      <label className="flex items-center gap-1.5 cursor-pointer select-none text-[11px] text-[var(--text-muted)]">
-        <input
-          type="checkbox"
-          checked={showClusters}
-          onChange={e => onToggle(e.target.checked)}
-          className="accent-blue-500 w-3 h-3"
-        />
-        Clusters
-      </label>
-      <button
-        onClick={() => void handleRecompute()}
-        disabled={recomputing}
-        title="Recompute clusters"
-        className="px-2 py-0.5 text-[10px] rounded bg-[var(--bg-tertiary)] text-[var(--text-muted)] hover:text-[var(--text-primary)] border border-[var(--border)] disabled:opacity-50 transition-colors"
-      >
-        {recomputing ? "…" : "⟳ Recompute"}
-      </button>
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <label className="flex cursor-pointer items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={showClusters}
+            onChange={(e) => onToggle(e.target.checked)}
+            className="h-4 w-4 accent-[var(--accent)]"
+          />
+          Outline similar memories
+        </label>
+        <Button variant="secondary" size="sm" className="h-7" disabled={state === "working"} onClick={() => void recompute()}>
+          {state === "working" ? "Working…" : "Recompute"}
+        </Button>
+      </div>
+      {state === "failed" && <p className="text-xs text-destructive">Could not recompute the groups. Try again.</p>}
     </div>
   );
 }

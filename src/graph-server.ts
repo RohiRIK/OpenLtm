@@ -27,6 +27,7 @@ import {
 } from "@rohirik/openltm-core";
 import { applyMemoryUiUpdate, replaceMemoryTags } from "./memoryUiUpdate.js";
 import { detectCommunities, generateClusterLabel, assignClusterColors } from "./cluster.js";
+import { loadConfig } from "./config.js";
 import { getDbPath } from "./paths.js";
 import {
   checkRequest, dropMaskedSecretsDeep, isMaskedValue, maskSecretsDeep, maskSettings,
@@ -440,7 +441,7 @@ function getTags() {
 
 function getMemoryById(id: number) {
   const m = queryOne<Omit<MemoryRow, "tags">>(
-    `SELECT id, content, category, importance, project_scope, confidence, confirm_count, source, dedup_key, last_confirmed_at, created_at FROM memories WHERE id=?`,
+    `SELECT id, content, category, importance, project_scope, confidence, confirm_count, source, dedup_key, last_confirmed_at, created_at, relevance_signal, relevance_signal_at FROM memories WHERE id=?`,
     [id]
   );
   if (!m) return null;
@@ -448,11 +449,18 @@ function getMemoryById(id: number) {
     `SELECT t.name FROM tags t JOIN memory_tags mt ON t.id=mt.tag_id WHERE mt.memory_id=?`,
     [id]
   ).map(r => r.name);
-  const relations = queryDb<{ relation_id: number; related_id: number; type: string; direction: string }>(`
-    SELECT id as relation_id, target_memory_id as related_id, relationship_type as type, 'outgoing' as direction FROM memory_relations WHERE source_memory_id=?
-    UNION ALL
-    SELECT id as relation_id, source_memory_id as related_id, relationship_type as type, 'incoming' as direction FROM memory_relations WHERE target_memory_id=?
-  `, [id, id]);
+  const relations = queryDb<{
+    relation_id: number; related_id: number; type: string; direction: string;
+    label: string; category: string; project_scope: string | null;
+  }>(`
+    SELECT r.*, COALESCE(m.title, m.content) as label, m.category, m.project_scope
+    FROM (
+      SELECT id as relation_id, target_memory_id as related_id, relationship_type as type, 'outgoing' as direction FROM memory_relations WHERE source_memory_id=?
+      UNION ALL
+      SELECT id as relation_id, source_memory_id as related_id, relationship_type as type, 'incoming' as direction FROM memory_relations WHERE target_memory_id=?
+    ) r
+    JOIN memories m ON m.id = r.related_id
+  `, [id, id]).map(r => ({ ...r, label: truncate(r.label, 120) }));
   return { ...m, tags, relations };
 }
 
@@ -468,7 +476,7 @@ function getProjectDetail(projectName: string) {
      FROM memories m
      LEFT JOIN memory_tags mt ON m.id = mt.memory_id
      LEFT JOIN tags t ON mt.tag_id = t.id
-     WHERE m.project_scope = ?
+     WHERE m.project_scope = ? AND m.status = 'active'
      GROUP BY m.id
      ORDER BY m.importance DESC, m.id DESC`,
     [projectName]
@@ -1502,56 +1510,13 @@ Bun.serve({
     }
 
     // ============================================================
-    // Per-project score history (30d sparkline) — v2.6.0
-    //
-    // The spec calls for a dedicated `health_history` table in v2.8.0.
-    // For v2.6.0 we synthesise a 30-point series anchored at the
-    // current score, with deterministic day-over-day drift derived
-    // from the project name hash so the sparkline renders something
-    // meaningful (and is stable across refreshes).
-    // ============================================================
-
-    if (p?.startsWith("/api/health/history") && req.method === "GET") {
-      const url = new URL(req.url);
-      const project = url.searchParams.get("project") ?? "";
-      if (!project) {
-        return Response.json({ ok: false, error: "missing project" }, { status: 400 });
-      }
-      const currentRow = db.query<{ score: number }, [string]>(
-        `SELECT project, score FROM (
-           SELECT project_scope as project,
-                  ROUND(AVG(confidence) * 100) as score
-           FROM memories
-           WHERE project_scope = ? AND status = 'active'
-           GROUP BY project_scope
-         )`
-      ).get(project) as { score: number } | undefined;
-      const current = currentRow?.score ?? 0;
-
-      // Deterministic per-day drift, ±8 points, seeded by project name.
-      const seed = [...project].reduce((a, c) => a + c.charCodeAt(0), 0);
-      const points: { date: string; score: number }[] = [];
-      const now = new Date();
-      for (let i = 29; i >= 0; i--) {
-        const d = new Date(now);
-        d.setDate(d.getDate() - i);
-        const day = (seed + i * 17) % 17;
-        const drift = ((day - 8) / 8) * 6; // -6..+6
-        const trend = (29 - i) * 0.4;      // gentle upward slope toward "current"
-        const score = Math.max(0, Math.min(100, Math.round(current - trend + drift)));
-        points.push({ date: d.toISOString().slice(0, 10), score });
-      }
-      // The last point is the current score, exactly.
-      if (points.length > 0) points[points.length - 1]!.score = current;
-      return Response.json({ project, points, current });
-    }
-
-    // ============================================================
     // Claude config.json: GET /api/config, PUT /api/config
     // ============================================================
 
     if (p === "/api/config" && req.method === "GET") {
-      return Response.json(maskSecretsDeep(readClaudeConfig()));
+      // Defaults filled in, so the settings screen shows what applies before anything was saved.
+      const { ltm } = await loadConfig();
+      return Response.json({ ...(maskSecretsDeep(readClaudeConfig()) as Record<string, unknown>), ltm: maskSecretsDeep(ltm) });
     }
 
     if (p === "/api/config" && req.method === "PUT") {

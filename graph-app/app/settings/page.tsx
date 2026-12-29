@@ -1,118 +1,81 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Database, ExternalLink } from "lucide-react";
-import { api } from "@/lib/api";
-import type { SettingsModels } from "@/lib/types";
+import { useEffect, useState } from "react";
+import { Note, Panel, Section } from "@/components/Page";
 import SettingsForm from "@/components/SettingsForm";
+import { PanelButton } from "@/components/inspector/shared";
+import { api } from "@/lib/api";
+import type { SettingsModels, StorageInfo } from "@/lib/types";
 
-function formatBytes(n: number): string {
-  if (!Number.isFinite(n) || n < 0) return "—";
-  if (n < 1024) return `${n} B`;
-  const units = ["KB", "MB", "GB", "TB"];
-  let v = n / 1024;
-  let i = 0;
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024;
-    i++;
+function formatBytes(bytes: number): string {
+  const units = ["B", "KB", "MB", "GB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
   }
-  return `${v.toFixed(v >= 10 ? 0 : 1)} ${units[i]}`;
+  return `${value.toFixed(unit === 0 || value >= 10 ? 0 : 1)} ${units[unit]}`;
 }
 
-export default function SystemSection() {
-  const [settings, setSettings] = useState<Record<string, string>>({});
-  const [models, setModels] = useState<SettingsModels | null>(null);
+export default function GeneralSettings() {
+  const [form, setForm] = useState<{ settings: Record<string, string>; models: SettingsModels } | null>(null);
+  const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [dbPath, setDbPath] = useState<string>("");
-  const [dbSize, setDbSize] = useState<string>("");
-
-  const load = useCallback(async () => {
-    const [s, m, stRes] = await Promise.allSettled([
-      api.getSettings(),
-      api.getModels(),
-      api.storage(),
-    ]);
-    if (s.status === "fulfilled") setSettings(s.value);
-    if (m.status === "fulfilled") setModels(m.value);
-    if (stRes.status === "fulfilled") {
-      setDbPath(stRes.value.path);
-      setDbSize(formatBytes(stRes.value.size));
-    } else {
-      setDbSize("— (storage endpoint offline)");
-    }
-  }, []);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    let alive = true;
+    Promise.all([api.getSettings(), api.getModels()])
+      .then(([settings, models]) => { if (alive) setForm({ settings, models }); })
+      .catch(() => { if (alive) setFailed(true); });
+    return () => { alive = false; };
+  }, []);
 
-  const handleSave = async (updated: Record<string, string>) => {
+  async function save(settings: Record<string, string>): Promise<void> {
     setSaving(true);
-    try {
-      await api.updateSettings(updated);
-      setSettings(updated);
-      setSaved(true);
-      setTimeout(() => setSaved(false), 1500);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleReveal = async () => {
-    if (!dbPath) return;
-    const res = await api.reveal(dbPath);
-    if (!res.ok) {
-      setDbSize(`— (${res.error ?? "open failed"})`);
-    }
-  };
+    try { await api.updateSettings(settings); }
+    finally { setSaving(false); }
+  }
 
   return (
     <div className="space-y-8">
-      <section>
-        <h2 className="text-lg font-semibold text-[var(--text-primary)] mb-1">AI providers</h2>
-        <p className="text-xs text-[var(--text-muted)] mb-4">
-          One provider can serve both embedding and LLM roles, or two providers can split the work.
-        </p>
-        {models ? (
-          <SettingsForm settings={settings} models={models} onSave={handleSave} saving={saving} />
-        ) : (
-          <div className="h-48 rounded-md border border-dashed border-[var(--border)] animate-pulse bg-[var(--bg-secondary)]" />
-        )}
-        {saved && (
-          <p className="mt-3 text-xs text-[var(--accent-blue)]">Saved.</p>
-        )}
-      </section>
-
-      <section className="rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] p-5">
-        <div className="flex items-start gap-3">
-          <Database className="w-4 h-4 mt-0.5 text-[var(--text-muted)]" />
-          <div className="flex-1">
-            <h3 className="text-sm font-semibold text-[var(--text-primary)]">Storage</h3>
-            <p className="text-xs text-[var(--text-muted)] mt-1">The SQLite database that holds every memory.</p>
-            <dl className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-md border border-dashed border-[var(--border)]">
-                <dt className="text-[var(--text-muted)]">Path</dt>
-                <dd className="font-mono text-[var(--text-primary)] truncate" title={dbPath || "openltm.db (next to plugin)"}>
-                  {dbPath || "openltm.db"}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-md border border-dashed border-[var(--border)]">
-                <dt className="text-[var(--text-muted)]">Size on disk</dt>
-                <dd className="font-mono text-[var(--text-primary)]">{dbSize || "—"}</dd>
-              </div>
-            </dl>
-            <button
-              type="button"
-              onClick={handleReveal}
-              disabled={!dbPath}
-              className="mt-3 inline-flex items-center gap-1 text-xs text-[var(--accent-blue)] hover:underline disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:no-underline"
-            >
-              Open in Finder <ExternalLink className="w-3 h-3" />
-            </button>
-          </div>
-        </div>
-      </section>
+      {failed && <Note alert>The memory server did not answer. Reload the page to try again.</Note>}
+      {!failed && !form && <Note>Loading…</Note>}
+      {form && <SettingsForm settings={form.settings} models={form.models} onSave={save} saving={saving} />}
+      <Storage />
     </div>
+  );
+}
+
+function Storage() {
+  const [info, setInfo] = useState<StorageInfo | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    // The form above already reports a server that does not answer.
+    api.storage().then((s) => { if (alive) setInfo(s); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
+  if (!info) return null;
+
+  async function reveal(path: string): Promise<void> {
+    setError(null);
+    const res = await api.reveal(path).catch(() => ({ ok: false }));
+    if (!res.ok) setError("Could not open the folder.");
+  }
+
+  return (
+    <Section title="Storage" note="One file on this computer holds every memory.">
+      <Panel className="flex flex-wrap items-center gap-4 p-5">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm [overflow-wrap:anywhere]">{info.path}</p>
+          <p className="mt-1 text-sm text-[var(--text-muted)]">{formatBytes(info.size)}</p>
+        </div>
+        <PanelButton onClick={() => void reveal(info.path)}>Show in folder</PanelButton>
+      </Panel>
+      {error && <div className="mt-3"><Note alert>{error}</Note></div>}
+    </Section>
   );
 }

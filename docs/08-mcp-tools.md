@@ -136,7 +136,7 @@ The result carries `supersede: { applied, reason? }`. An agent cannot retire an 
 
 `relate` accepts these types: `supports`, `contradicts`, `refines`, `depends_on`, `related_to`, `supersedes`.
 
-The graph view in `localhost:7332` colors edges by type — `contradicts` shows red, `supports` shows green, the rest are blue.
+In the graph app (`localhost:7332`), select a memory to see its links, each described in words, or open a project's **Connections** page to show one type at a time.
 
 ---
 
