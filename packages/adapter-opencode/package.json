@@ -52,7 +52,7 @@
     }
   },
   "devDependencies": {
-    "@opencode/plugin": "2.6.6",
+    "@opencode/plugin": "2.6.7",
     "@types/bun": "latest"
   }
 }
