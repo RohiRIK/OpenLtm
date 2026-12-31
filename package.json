@@ -32,7 +32,7 @@
     "bench:builtin": "bun run scripts/bench/builtin-memory.ts"
   },
   "dependencies": {
-    "@clack/prompts": "^1.9.0",
+    "@clack/prompts": "^1.9.1",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@rohirik/openltm-core": "workspace:*",
     "sqlite-vec": "0.1.9",

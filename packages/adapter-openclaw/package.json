@@ -44,7 +44,7 @@
   },
   "dependencies": {
     "@rohirik/openltm-core": "workspace:*",
-    "typebox": "^1.4.10"
+    "typebox": "^1.4.13"
   },
   "peerDependencies": {
     "openclaw": ">=2026.9.6"
